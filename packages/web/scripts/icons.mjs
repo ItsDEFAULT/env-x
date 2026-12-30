@@ -1,12 +1,11 @@
-// Rasterize the envx vault logo (same geometry as public/icon.svg) to PNGs
+// Rasterize the envx logo (same geometry as public/icon.svg) to PNGs
 // for platforms that do not take SVG manifest icons. No dependencies.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const BG = [0x1b, 0x1d, 0x22];
-const METAL = [0x4b, 0x4f, 0x59];
-const DOOR = [0x26, 0x29, 0x30];
-const ACCENT = [0x5c, 0xc8, 0xd7];
+const BLUE = [0x26, 0x32, 0xf1];
+const WHITE = [0xff, 0xff, 0xff];
+const YELLOW = [0xff, 0xd0, 0x2e];
 
 function roundRect(x, y, x0, y0, w, h, r) {
   if (x < x0 || x > x0 + w || y < y0 || y > y0 + h) return false;
@@ -17,43 +16,16 @@ function roundRect(x, y, x0, y0, w, h, r) {
 
 const circle = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 
-/** Round-capped line of width w from (x1, y1) to (x2, y2), like an SVG stroke with linecap="round". */
-function capsule(x, y, x1, y1, x2, y2, w) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)));
-  return circle(x, y, x1 + t * dx, y1 + t * dy, w / 2);
-}
-
-// Door geometry, matching public/icon.svg.
-const CX = 272;
-const CY = 256;
-const KNOBS = [
-  [272.0, 176.0],
-  [348.1, 231.3],
-  [319.0, 320.7],
-  [225.0, 320.7],
-  [195.9, 231.3],
-];
-
 /** Color at a point in the 512-unit design space, or null for transparent. */
 function sample(x, y, maskable) {
   // Maskable icons need a full-bleed background and art inside the 80% safe zone.
   const k = maskable ? 0.78 : 1;
   const u = 256 + (x - 256) / k;
   const v = 256 + (y - 256) / k;
-  const inBg = maskable || roundRect(x, y, 0, 0, 512, 512, 112);
-  if (!inBg) return null;
-  if (circle(u, v, CX, CY, 10)) return DOOR; // hub center
-  if (circle(u, v, CX, CY, 26)) return ACCENT; // hub
-  for (const [kx, ky] of KNOBS) {
-    if (circle(u, v, kx, ky, 15) || capsule(u, v, CX, CY, kx, ky, 16)) return ACCENT; // handle wheel
-  }
-  if (circle(u, v, CX, CY, 128)) return DOOR;
-  if (circle(u, v, CX, CY, 150)) return ACCENT; // door rim
-  if (roundRect(u, v, 84, 176, 52, 44, 12) || roundRect(u, v, 84, 292, 52, 44, 12)) return METAL; // hinges
-  for (const [rx, ry] of [[96, 96], [416, 96], [96, 416], [416, 416]]) if (circle(u, v, rx, ry, 10)) return METAL; // rivets
-  return BG;
+  if (!maskable && !roundRect(x, y, 0, 0, 512, 512, 116)) return null;
+  if (circle(u, v, 356, 256, 44)) return YELLOW;
+  for (const [top, width] of [[104, 288], [218, 162], [332, 288]]) if (roundRect(u, v, 112, top, width, 76, 38)) return WHITE;
+  return BLUE;
 }
 
 function render(size, maskable) {

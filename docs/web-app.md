@@ -16,7 +16,7 @@ The web app is a Progressive Web App. In Chrome or Edge, click the install icon 
 
 ## Two ways to store your vault
 
-The web app opens straight into a vault. `envx ui` uses your CLI vault; otherwise Chrome and Edge start with a browser vault. Use **Switch vault** in the top bar to change it at any time.
+The web app opens straight into a vault. `envx ui` uses your CLI vault; otherwise Chrome and Edge start with a browser vault. Click the vault's name at the bottom of the sidebar to change it at any time.
 
 | | **Browser vault** | **CLI vault** |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ To use the hosted web app (or the installed app) with your CLI vault:
 envx serve --origin https://itsdefault.github.io/env-x
 ```
 
-It prints a link. Open it, or click **Switch vault** and paste the printed token under **envx CLI**. The connection is remembered in that browser.
+It prints a link. Open it, or click the vault's name in the sidebar and paste the printed token under **envx CLI**. The connection is remembered in that browser.
 
 The first time, Chrome and Edge ask whether the site may **access other apps and services on this device**. Choose **Allow**: that's how the page reaches envx on your machine.
 
@@ -45,17 +45,18 @@ The first time, Chrome and Edge ask whether the site may **access other apps and
 
 ## Using it
 
-- **Switch:** click an environment under **Active environment**.
-- **View or edit** any environment from its tab below. Edits to the active one are written to `.env` immediately.
-- **Variables:** values are masked; click the eye icon to reveal one, or the eye at the top to reveal all.
+- **Switch:** click the round button next to an environment. The lamp moves to it, and `.env` is rewritten.
+- **Look at or edit** an environment without switching: click its name. Edits to the one in use are written to `.env` immediately.
+- **Colors** mean the same everywhere: green for local, amber for staging, red for production, teal for test and preview. The project list shows at a glance if something still points at production.
+- **Variables:** values are masked; point at a row and click the eye to show one, or the eye above the table to show all.
 - **Raw:** edit the file as text. Comments and order are kept. Save with Ctrl/⌘ + S.
 - **Compare:** see which keys differ between two environments.
 - **Settings:** rename the project, change its target file (e.g. `.env.local`), or remove it.
 - **Split:** if your `.env` keeps other environments as commented-out lines, a banner offers to turn them into environments. You review the result and place unclear lines first.
 - **Secure environments:** click the lock in an environment's toolbar to mark it secure, for example `production`. Switching to it or changing it then asks for confirmation, in the app, the terminal and AI agents alike. Secure environments show a lock on their card and tab. Removing the mark asks first.
-- **Theme:** the sun/moon button in the top bar switches between light and dark. It starts from your system setting and remembers your choice.
+- **Theme:** at the bottom of the sidebar, follow your system or pick light or dark. Your choice is remembered.
 
-If `.env` was edited outside envx, a yellow banner offers **Save edits now** (keep them in the active environment) or **Discard edits**.
+If `.env` was edited outside envx, a notice offers **Save edits now** (keep them in the active environment) or **Discard edits**.
 
 ## Host your own copy
 

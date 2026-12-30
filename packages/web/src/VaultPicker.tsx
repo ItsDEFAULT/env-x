@@ -58,8 +58,8 @@ export function VaultPicker({ current, daemonHere, onChoose, onClose }: Props) {
               </button>
             )
           ) : (
-            <p className="note">
-              <Icon name="alert" size={14} /> This browser can't open local folders. Use Chrome, Edge, Brave or Arc, or connect to
+            <p className="warn-text">
+              This browser can't open local folders. Use Chrome, Edge, Brave or Arc, or connect to
               the CLI.
             </p>
           )}

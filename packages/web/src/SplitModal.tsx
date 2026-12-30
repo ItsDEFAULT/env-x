@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isValidEnvName, maskValue, type Project, type SplitAssign, type SplitItem, type SplitPlan, type SplitResult } from '@envx/core';
 import { errorMessage, type Backend } from './backend';
-import { Icon, Modal } from './ui';
+import { Icon, Modal, plural, toneOf } from './ui';
 
 /** Review how one commented `.env` splits into environments, and say where the unclear lines go. */
 export function SplitModal(props: {
@@ -51,9 +51,9 @@ export function SplitModal(props: {
   const open = [...initial.unsure, ...initial.leftovers];
   const row = (i: SplitItem) => (
     <tr key={i.line}>
-      <td className="key mono">
-        {i.key}
-        <div className="muted small">line {i.line}</div>
+      <td className="key">
+        <span className="mono">{i.key}</span>
+        <div className="muted small line">line {i.line}</div>
       </td>
       <td className="value mono">{show(i.value)}</td>
       <td>
@@ -89,26 +89,30 @@ export function SplitModal(props: {
         <p className="muted small">
           The variables in effect don't change. The old text is kept as <strong>{initial.source}-original</strong>.
         </p>
-        <ul className="split-envs">
-          {plan.envs.map((e) => (
-            <li key={e.name}>
-              <strong>{e.name}</strong> <span className="muted small">{e.keys} keys</span>
-              {e.name === plan.current ? (
-                <span className="small muted">Today's values</span>
-              ) : (
-                <span className="small muted mono">
-                  {plan.assigned
-                    .filter((i) => i.env === e.name)
-                    .map((i) => i.key)
-                    .join(', ')}
-                </span>
-              )}
-              {e.missing.length > 0 && <span className="small warn-text">No value for {e.missing.join(', ')}</span>}
-            </li>
-          ))}
-        </ul>
-        {plan.mixed && <p className="note">Today's values mix several environments, so {plan.current} keeps them exactly as they are.</p>}
-        {plan.existing.length > 0 && <p className="note">Not touched, because they already exist: {plan.existing.join(', ')}</p>}
+        <table className="split-envs">
+          <tbody>
+            {plan.envs.map((e) => (
+              <tr key={e.name} className={toneOf(e.name)}>
+                <td>
+                  <span className="lamp" />
+                  <strong>{e.name}</strong>
+                </td>
+                <td className="muted">{plural(e.keys, 'variable')}</td>
+                <td>
+                  {e.name === plan.current
+                    ? "Today's values"
+                    : `Its own ${plan.assigned
+                        .filter((i) => i.env === e.name)
+                        .map((i) => i.key)
+                        .join(', ')}`}
+                  {e.missing.length > 0 && <div className="warn-text">No value for {e.missing.join(', ')}</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {plan.mixed && <p className="warn-text">Today's values mix several environments, so {plan.current} keeps them exactly as they are.</p>}
+        {plan.existing.length > 0 && <p className="warn-text">Not touched, because they already exist: {plan.existing.join(', ')}</p>}
         {open.length > 0 && (
           <>
             <div className="split-head">
@@ -119,7 +123,7 @@ export function SplitModal(props: {
             </div>
             <p className="muted small">envx couldn't tell. Type an environment, or leave the line out.</p>
             <div className="table-wrap">
-              <table className="vars-table">
+              <table className="split-open">
                 <tbody>{open.map(row)}</tbody>
               </table>
             </div>

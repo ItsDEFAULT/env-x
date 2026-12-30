@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { canonicalEnv } from '@envx/core';
 
 // ── icons ───────────────────────────────────────────────────────────────────
 
@@ -23,12 +24,13 @@ const PATHS: Record<string, string> = {
   arrowUp: 'M12 19V5M5 12l7-7 7 7',
   file: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  monitor: 'M3 5h18v11H3zM9 20h6M12 16v4',
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
 };
 
 export function Icon({ name, size = 16 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
   );
@@ -82,7 +84,9 @@ export function Modal(props: {
 
 // ── toasts ──────────────────────────────────────────────────────────────────
 
-type Toast = { id: number; text: string; tone: 'ok' | 'warn' | 'error' };
+type Toast = { id: number; text: string; tone: 'ok' | 'warn' | 'error'; leaving?: boolean };
+const TOAST_TONE = { ok: 'tone-local', warn: 'tone-staging', error: 'tone-production' };
+const TOAST_EXIT_MS = 260;
 const ToastContext = createContext<(text: string, tone?: Toast['tone']) => void>(() => {});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -90,15 +94,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : 3500);
+    const life = tone === 'error' ? 7000 : 3500;
+    setTimeout(() => setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x))), life);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), life + TOAST_EXIT_MS);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.tone}`}>
-            <Icon name={t.tone === 'ok' ? 'check' : 'alert'} />
+          <div key={t.id} className={`toast ${TOAST_TONE[t.tone]} ${t.leaving ? 'leaving' : ''}`}>
+            <Icon name={t.tone === 'ok' ? 'check' : 'alert'} size={15} />
             <span>{t.text}</span>
           </div>
         ))}
@@ -108,6 +114,80 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export const useToast = () => useContext(ToastContext);
+
+// ── environments ────────────────────────────────────────────────────────────
+
+const TONES: Record<string, string> = { local: 'local', development: 'local', staging: 'staging', production: 'production' };
+const TEST_ENVS = ['test', 'qa', 'uat', 'preview', 'sandbox', 'demo', 'beta'];
+
+/** Color class of an environment, the same everywhere. `production.local` and `production-edits` count as production. */
+export function toneOf(env: string | null): string {
+  const name = canonicalEnv((env ?? '').split(/[.-]/)[0]);
+  return `tone-${TONES[name] ?? (TEST_ENVS.includes(name) ? 'test' : 'other')}`;
+}
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// ── movement ────────────────────────────────────────────────────────────────
+
+/**
+ * Lets markers inside a container glide to the element they mark. The child with `data-on` places
+ * `.thumb`, the one with `data-live` places `.live`; CSS does the moving.
+ */
+export function useGlide<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const box = ref.current!;
+    const place = () => {
+      for (const [mark, prefix] of [['data-on', '--'], ['data-live', '--live-']]) {
+        const el = box.querySelector<HTMLElement>(`[${mark}]`);
+        box.toggleAttribute(mark, el !== null);
+        if (!el) continue;
+        for (const [name, px] of [['x', el.offsetLeft], ['y', el.offsetTop], ['w', el.offsetWidth], ['h', el.offsetHeight]]) {
+          box.style.setProperty(`${prefix}${name}`, `${px}px`);
+        }
+      }
+    };
+    place();
+    // Markers appear in place the first time and only travel after that.
+    const frame = requestAnimationFrame(() => box.setAttribute('data-ready', ''));
+    const watch = new ResizeObserver(place);
+    for (const el of [box, ...box.children]) watch.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
+  });
+  return ref;
+}
+
+export function Segmented<T extends string>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; icon?: string }[];
+  onChange: (value: T) => void;
+}) {
+  const ref = useGlide<HTMLDivElement>();
+  const icons = props.options.every((o) => o.icon);
+  return (
+    <div ref={ref} className={`segmented ${icons ? 'icons' : ''}`} role="group" aria-label={props.label}>
+      <span className="thumb" />
+      {props.options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === props.value}
+          data-on={o.value === props.value ? '' : undefined}
+          aria-label={o.icon ? o.label : undefined}
+          title={o.icon ? o.label : undefined}
+          onClick={() => props.onChange(o.value)}
+        >
+          {o.icon ? <Icon name={o.icon} size={15} /> : o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // ── misc ────────────────────────────────────────────────────────────────────
 
@@ -140,42 +220,40 @@ export function Code({ children }: { children: string }) {
 
 // ── theme ───────────────────────────────────────────────────────────────────
 
-type Theme = 'light' | 'dark';
+type Theme = 'system' | 'light' | 'dark';
 const THEME_KEY = 'envx.theme';
-const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
 
-function currentTheme(): Theme {
-  const set = document.documentElement.dataset.theme;
-  return set === 'light' || set === 'dark' ? set : systemDark() ? 'dark' : 'light';
-}
+/** Follow the system, or force light or dark. index.html applies a remembered choice before first paint. */
+export function ThemePicker() {
+  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme as Theme | undefined) ?? 'system');
 
-/** Light/dark switch. Starts from the system setting; an explicit choice is remembered (see index.html). */
-export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(currentTheme);
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => setTheme(currentTheme());
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
-  const next: Theme = theme === 'dark' ? 'light' : 'dark';
+  function choose(next: Theme) {
+    setTheme(next);
+    const apply = () => {
+      if (next === 'system') delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = next;
+    };
+    if (document.startViewTransition) document.startViewTransition(apply);
+    else apply();
+    try {
+      if (next === 'system') localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Not remembered, but still applied for this visit.
+    }
+  }
+
   return (
-    <button
-      className="icon-btn"
-      title={`Switch to ${next} theme`}
-      aria-label={`Switch to ${next} theme`}
-      onClick={() => {
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.setItem(THEME_KEY, next);
-        } catch {
-          // Not remembered, but still applied for this visit.
-        }
-        setTheme(next);
-      }}
-    >
-      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-    </button>
+    <Segmented
+      label="Theme"
+      value={theme}
+      onChange={choose}
+      options={[
+        { value: 'system', label: 'Follow the system', icon: 'monitor' },
+        { value: 'light', label: 'Light theme', icon: 'sun' },
+        { value: 'dark', label: 'Dark theme', icon: 'moon' },
+      ]}
+    />
   );
 }
 
@@ -194,6 +272,8 @@ export const INSTALL_CLI = 'npm install -g @env-x/cli';
 
 export const AGENT_PROMPT = 'Install @env-x/cli from npm, run `envx guide`, and follow it to set up envx for my projects.';
 
-export function displayRoot(root: string): string {
-  return root.startsWith('handle:') ? 'Folder access granted in this browser' : root;
+/** The file a project writes, with its folder when this app may know it. */
+export function displayRoot(root: string, file: string): string {
+  if (root.startsWith('handle:')) return `${file}, in the folder you shared with this browser`;
+  return `${root}${root.includes('\\') ? '\\' : '/'}${file}`;
 }

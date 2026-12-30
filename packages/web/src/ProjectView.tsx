@@ -4,7 +4,7 @@ import { errorCode, errorMessage, type Backend, type Mode } from './backend';
 import { folderPermission, forgetFolder } from './browser';
 import { EnvPanel } from './EnvPanel';
 import { SplitModal } from './SplitModal';
-import { displayRoot, Icon, Modal, useToast } from './ui';
+import { displayRoot, Icon, Modal, toneOf, useGlide, useToast } from './ui';
 
 interface Props {
   backend: Backend;
@@ -24,6 +24,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
   const [modal, setModal] = useState<'new' | 'settings' | 'split' | null>(null);
   const [confirmSwitch, setConfirmSwitch] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bump to make EnvPanel reload
+  const rail = useGlide<HTMLDivElement>();
 
   const load = useCallback(async () => {
     try {
@@ -81,13 +82,22 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
     setSwitching(null);
   }
 
+  const active = status ? status.active : project.active;
+  // The tab says where a project points, even while you work in another window.
+  useEffect(() => {
+    document.title = `${project.name}: ${active ?? 'none in use'}`;
+    return () => void (document.title = 'envx');
+  }, [project.name, active]);
+
   async function grantAccess() {
     const state = await folderPermission(project.root, true).catch(() => 'denied' as const);
     if (state === 'granted') load();
     else toast('Access was not granted.', 'error');
   }
 
-  const active = status ? status.active : project.active;
+  /** Where the lamp is, or is heading while a switch is on its way. */
+  const live = switching ?? active;
+  const viewed = envs.find((e) => e.name === viewing);
   const activeSecure = envs.some((e) => e.name === active && e.secure);
   const splittable = plan !== null && (plan.envs.length > 1 || plan.unsure.length > 0);
 
@@ -96,9 +106,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
       <div className="project-head">
         <div>
           <h1>{project.name}</h1>
-          <p className="muted mono small">
-            {displayRoot(project.root)} <span className="sep">→</span> {project.target}
-          </p>
+          <p className="muted">{displayRoot(project.root, project.target)}</p>
         </div>
         <button className="btn ghost small" onClick={() => setModal('settings')}>
           <Icon name="settings" size={14} /> Settings
@@ -106,7 +114,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
       </div>
 
       {needsAccess && (
-        <div className="banner">
+        <div className="notice">
           <Icon name="lock" />
           <span>Your browser needs your permission again to read and write this project's folder.</span>
           <button className="btn small primary" onClick={grantAccess}>
@@ -116,7 +124,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
       )}
 
       {status?.drift && (
-        <div className="banner warn">
+        <div className="notice tone-staging">
           <Icon name="alert" />
           <span>
             <code>{project.target}</code> was edited outside envx.{' '}
@@ -137,7 +145,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
       )}
 
       {status?.shadowedBy.map((s) => (
-        <div className="banner warn" key={s.file}>
+        <div className="notice tone-staging" key={s.file}>
           <Icon name="alert" />
           <span>
             <code>{s.file}</code> also sets {s.keys.join(', ')}. Vite, Next.js and similar load it over <code>{project.target}</code>, so
@@ -148,7 +156,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
       ))}
 
       {splittable && !status?.drift && (
-        <div className="banner">
+        <div className="notice">
           <Icon name="diff" />
           <span>
             <strong>{plan.source}</strong> keeps other environments as commented-out lines
@@ -160,67 +168,84 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
             )}
             . envx can turn them into environments you switch between.
           </span>
-          <button className="btn small primary" onClick={() => setModal('split')}>
+          <button className="btn small" onClick={() => setModal('split')}>
             Review split
           </button>
         </div>
       )}
 
-      <section className="switcher-section">
-        <div className="section-label">Active environment</div>
-        <div className="switcher" role="radiogroup" aria-label="Active environment">
-          {envs.map((e) => (
+      <div className={`rail ${toneOf(live)}`} ref={rail} role="group" aria-label="Environments" aria-busy={switching !== null}>
+        <span className="thumb" />
+        {envs.map((e) => (
+          <div key={e.name} className={`env ${toneOf(e.name)}`} data-on={e.name === viewing ? '' : undefined}>
             <button
-              key={e.name}
-              role="radio"
-              aria-checked={e.name === active}
-              className={`env-option ${e.name === active ? 'active' : ''} ${switching === e.name ? 'pending' : ''}`}
-              onClick={() => (e.name === active ? setViewing(e.name) : switchTo(e.name))}
+              className="knob"
+              aria-pressed={e.name === active}
+              aria-label={e.name === active ? `${e.name} is in use` : `Switch to ${e.name}`}
+              title={e.name === active ? `${project.target} uses ${e.name}` : `Switch ${project.target} to ${e.name}`}
+              data-live={e.name === live ? '' : undefined}
               disabled={needsAccess}
-              title={e.name === active ? 'Active' : `Switch ${project.target} to ${e.name}`}
-            >
-              <span className="env-option-top">
-                <span className="env-option-name">{e.name}</span>
-                {e.secure && (
-                  <span className="env-secure" title="Secure: asks for confirmation before it is used or changed">
-                    <Icon name="lock" size={12} />
-                    <span className="sr-only">(secure)</span>
-                  </span>
-                )}
-                {e.name === active ? (
-                  <span className="env-state">
-                    <Icon name="check" size={13} /> Active
-                  </span>
-                ) : switching === e.name ? (
-                  <span className="env-state">Switching…</span>
-                ) : (
-                  <span className="env-state hint" aria-hidden="true">
-                    Switch
-                  </span>
-                )}
-              </span>
-              <span className="env-option-meta">{e.keys} keys</span>
+              onClick={() => (e.name === active ? setViewing(e.name) : switchTo(e.name))}
+            />
+            <button className="env-name" aria-current={e.name === viewing || undefined} title={`Look at ${e.name}`} onClick={() => setViewing(e.name)}>
+              <span className="truncate">{e.name}</span>
+              {e.secure && (
+                <>
+                  <Icon name="lock" size={13} />
+                  <span className="sr-only">(secure)</span>
+                </>
+              )}
             </button>
-          ))}
-          <button className="env-option add" onClick={() => setModal('new')} disabled={needsAccess && mode.kind === 'browser'}>
-            <Icon name="plus" size={14} />
-            <span>New environment</span>
-          </button>
-        </div>
-      </section>
+          </div>
+        ))}
+        <span className="live" />
+        <button
+          className="icon-btn"
+          title="New environment"
+          aria-label="New environment"
+          onClick={() => setModal('new')}
+          disabled={needsAccess && mode.kind === 'browser'}
+        >
+          <Icon name="plus" />
+        </button>
+      </div>
 
-      {viewing && envs.some((e) => e.name === viewing) && (
+      {viewed && (
+        <div className={`standing ${toneOf(viewed.name === active ? viewed.name : active)}`}>
+          <p>
+            {viewed.name === active ? (
+              <>
+                <strong>In use.</strong> Changes here go straight to <code>{project.target}</code>.
+              </>
+            ) : active ? (
+              <>
+                Not in use. <code>{project.target}</code> is on <strong>{active}</strong>.
+              </>
+            ) : (
+              <>
+                Not in use. envx hasn't written <code>{project.target}</code> yet.
+              </>
+            )}
+          </p>
+          {viewed.name !== active && (
+            <button className="btn primary" disabled={needsAccess || switching !== null} onClick={() => switchTo(viewed.name)}>
+              {viewed.secure && <Icon name="lock" size={14} />} <span className="truncate">Switch to {viewed.name}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {viewed && (
         <EnvPanel
-          key={viewing}
+          key={viewed.name}
           version={version}
           backend={backend}
           project={project}
-          env={viewing}
-          active={viewing === active}
-          secure={envs.some((e) => e.name === viewing && e.secure)}
+          env={viewed.name}
+          active={viewed.name === active}
+          secure={viewed.secure}
           envNames={envs.map((e) => e.name)}
-          secureEnvs={envs.filter((e) => e.secure).map((e) => e.name)}
-          onSelect={setViewing}
+          onRenamed={setViewing}
           onChanged={reloadAll}
         />
       )}

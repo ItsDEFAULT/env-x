@@ -1,6 +1,6 @@
 // envx service worker: makes the app installable and usable offline.
 // Navigations are network-first (fresh deploys win), hashed assets cache-first.
-const CACHE = 'envx-v2'; // bump when unhashed files (icons, manifest) change
+const CACHE = 'envx-v3'; // bump when unhashed files (icons, manifest) change
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

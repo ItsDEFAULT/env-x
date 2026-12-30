@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { checkDaemon, createBackend, loadMode, modeFromLocation, saveMode, type Mode } from './backend';
 import { fsAccessSupported } from './browser';
-import { Brand, ThemeToggle } from './ui';
+import { Brand, ThemePicker } from './ui';
 import { VaultPicker } from './VaultPicker';
 import { Workspace } from './Workspace';
 
@@ -76,11 +76,11 @@ export function App() {
 
   if (!mode || !backend) {
     return (
-      <div className="app">
-        <header className="topbar">
+      <div className="app bare">
+        <header className="sidebar-head">
           <Brand />
-          <div className="spacer" />
-          <ThemeToggle />
+          <span className="grow" />
+          <ThemePicker />
         </header>
         {!resolving && <VaultPicker current={null} daemonHere={daemonHere} onChoose={setMode} />}
       </div>

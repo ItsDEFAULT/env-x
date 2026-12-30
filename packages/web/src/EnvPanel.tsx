@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { diffEnv, isValidKey, maskValue, parseEnv, setVar, toRecord, unsetVar, type Project } from '@envx/core';
 import { errorCode, errorMessage, type Backend } from './backend';
-import { CopyButton, Icon, Modal, useToast } from './ui';
+import { CopyButton, Icon, Modal, plural, Segmented, useToast } from './ui';
 
 interface Props {
   backend: Backend;
@@ -10,21 +10,21 @@ interface Props {
   /** Bumped by the parent after changes, to reload the text. */
   version: number;
   active: boolean;
-  /** Switching to this env asks for confirmation. */
+  /** Using or changing this env asks for confirmation. */
   secure: boolean;
   envNames: string[];
-  secureEnvs: string[];
-  onSelect: (env: string) => void;
+  onRenamed: (env: string) => void;
   onChanged: () => Promise<void>;
 }
 
 type View = 'vars' | 'raw' | 'compare';
 
-export function EnvPanel({ backend, project, env, version, active, secure, envNames, secureEnvs, onSelect, onChanged }: Props) {
+export function EnvPanel({ backend, project, env, version, active, secure, envNames, onRenamed, onChanged }: Props) {
   const toast = useToast();
   const [text, setText] = useState<string | null>(null);
   const [view, setView] = useState<View>('vars');
   const [revealAll, setRevealAll] = useState(false);
+  const [filter, setFilter] = useState('');
   const [modal, setModal] = useState<'rename' | 'delete' | 'unsecure' | null>(null);
   const [driftRetry, setDriftRetry] = useState<string | null>(null);
   const [secureRetry, setSecureRetry] = useState<{ text: string; force: boolean } | null>(null);
@@ -67,60 +67,58 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
 
   return (
     <section className="panel">
-      <div className="panel-head">
-        <div className="tabs" role="tablist" aria-label="Environment">
-          {envNames.map((name) => (
-            <button key={name} role="tab" aria-selected={name === env} className={`tab ${name === env ? 'selected' : ''}`} onClick={() => onSelect(name)} title={name}>
-              <span className="tab-name">{name}</span>
-              {secureEnvs.includes(name) && <Icon name="lock" size={11} />}
+      <div className="toolbar">
+        <Segmented
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'vars', label: 'Variables' },
+            { value: 'raw', label: 'Raw' },
+            { value: 'compare', label: 'Compare' },
+          ]}
+        />
+        {view !== 'raw' && (
+          <input className="filter" placeholder="Filter by name" aria-label="Filter by name" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        )}
+        <div className="actions">
+          {view !== 'raw' && (
+            <button className="icon-btn" title={revealAll ? 'Hide values' : 'Show values'} aria-label="Show values" aria-pressed={revealAll} onClick={() => setRevealAll((r) => !r)}>
+              <Icon name={revealAll ? 'eyeOff' : 'eye'} />
             </button>
-          ))}
-        </div>
-        <div className="panel-actions">
-          <div className="segmented" role="tablist" aria-label="View">
-            {(['vars', 'raw', 'compare'] as const).map((v) => (
-              <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-                {v === 'vars' ? 'Variables' : v === 'raw' ? 'Raw' : 'Compare'}
-              </button>
-            ))}
-          </div>
-          <button className="icon-btn" title={revealAll ? 'Hide values' : 'Reveal values'} onClick={() => setRevealAll((r) => !r)}>
-            <Icon name={revealAll ? 'eyeOff' : 'eye'} />
-          </button>
+          )}
           <button
-            className={`icon-btn ${secure ? 'on' : ''}`}
+            className="icon-btn"
             title={secure ? 'Secure: asks before it is used or changed. Click to remove the mark.' : 'Mark as secure: ask before it is used or changed'}
+            aria-label="Secure"
             aria-pressed={secure}
             onClick={() => (secure ? setModal('unsecure') : setSecure(true))}
           >
             <Icon name="lock" />
           </button>
-          <button className="icon-btn" title="Rename" onClick={() => setModal('rename')}>
+          <button className="icon-btn" title={`Rename ${env}`} aria-label={`Rename ${env}`} onClick={() => setModal('rename')}>
             <Icon name="pencil" />
           </button>
-          <button className="icon-btn" title={active ? 'Switch to another environment before deleting this one' : 'Delete'} disabled={active} onClick={() => setModal('delete')}>
+          <button
+            className="icon-btn"
+            title={active ? 'Switch to another environment before deleting this one' : `Delete ${env}`}
+            aria-label={`Delete ${env}`}
+            disabled={active}
+            onClick={() => setModal('delete')}
+          >
             <Icon name="trash" />
           </button>
         </div>
       </div>
 
-      {active && (
-        <p className="panel-note">
-          <Icon name="file" size={14} />
-          <span>
-            Active: changes here are written to <code>{project.target}</code> right away.
-          </span>
-        </p>
-      )}
-
       {text === null ? (
-        <div className="empty muted">Loading…</div>
+        <div className="loading">Loading…</div>
       ) : view === 'vars' ? (
-        <VarsView text={text} revealAll={revealAll} onSave={save} />
+        <VarsView text={text} filter={filter} revealAll={revealAll} onSave={save} />
       ) : view === 'raw' ? (
         <RawView text={text} onSave={save} />
       ) : (
-        <CompareView backend={backend} project={project} env={env} text={text} envNames={envNames} revealAll={revealAll} />
+        <CompareView backend={backend} project={project} env={env} text={text} envNames={envNames} filter={filter} revealAll={revealAll} />
       )}
 
       {driftRetry !== null && (
@@ -188,7 +186,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
           onClose={() => setModal(null)}
           onRename={async (to) => {
             await backend.renameEnv(project.id, env, to);
-            onSelect(to);
+            onRenamed(to);
             toast(`Renamed ${env} to ${to}`);
             await onChanged();
           }}
@@ -222,7 +220,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
           }
         >
           <p>
-            This removes the <strong>{env}</strong> environment and its {parseEnv(text ?? '').length} variables from envx. This
+            This removes the <strong>{env}</strong> environment and its {plural(parseEnv(text ?? '').length, 'variable')} from envx. This
             can't be undone.
           </p>
         </Modal>
@@ -233,7 +231,20 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
 
 // ── variables ───────────────────────────────────────────────────────────────
 
-function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolean; onSave: (next: string) => Promise<boolean> }) {
+/** How often each key's value changed since this view opened; a new count restarts the row's highlight. */
+function useChanges(entries: { key: string; value: string }[]): Record<string, number> {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const before = useRef(entries);
+  useEffect(() => {
+    const old = new Map(before.current.map((e) => [e.key, e.value]));
+    before.current = entries;
+    const changed = entries.filter((e) => old.get(e.key) !== e.value);
+    if (changed.length) setCounts((c) => ({ ...c, ...Object.fromEntries(changed.map((e) => [e.key, (c[e.key] ?? 0) + 1])) }));
+  }, [entries]);
+  return counts;
+}
+
+function VarsView({ text, filter, revealAll, onSave }: { text: string; filter: string; revealAll: boolean; onSave: (next: string) => Promise<boolean> }) {
   const entries = useMemo(() => {
     // Show each key once, with its effective (last) value.
     const record = toRecord(text);
@@ -244,7 +255,7 @@ function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolea
   const [draft, setDraft] = useState('');
   const [newKey, setNewKey] = useState('');
   const [newValue, setNewValue] = useState('');
-  const [filter, setFilter] = useState('');
+  const changes = useChanges(entries);
 
   const shown = entries.filter((e) => e.key.toLowerCase().includes(filter.toLowerCase()));
   const keyError = newKey && !isValidKey(newKey) ? 'Use letters, digits and _ (no spaces), not starting with a digit.' : '';
@@ -267,14 +278,13 @@ function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolea
 
   return (
     <div className="vars">
-      {entries.length > 6 && <input className="filter" placeholder="Filter keys…" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       <div className="table-wrap">
-        <table className="vars-table">
+        <table>
           <tbody>
             {shown.map(({ key, value }) => {
               const visible = revealAll || revealed.has(key);
               return (
-                <tr key={key}>
+                <tr key={`${key} ${changes[key] ?? 0}`} className={changes[key] ? 'flash' : undefined}>
                   <td className="key mono">{key}</td>
                   <td className="value mono">
                     {editing === key ? (
@@ -285,31 +295,32 @@ function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolea
                           if (await onSave(setVar(text, key, draft))) setEditing(null);
                         }}
                       >
-                        <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setEditing(null)} spellCheck={false} />
-                        <button className="icon-btn" title="Save">
+                        <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setEditing(null)} spellCheck={false} aria-label={`Value of ${key}`} />
+                        <button className="icon-btn" title="Save" aria-label="Save">
                           <Icon name="check" size={14} />
                         </button>
                       </form>
                     ) : value === '' ? (
-                      <span className="muted">empty</span>
+                      <span className="muted">(empty)</span>
                     ) : visible ? (
-                      <span className="revealed">{value}</span>
+                      <span key="shown" className="revealed">{value}</span>
                     ) : (
-                      <span className="masked">{maskValue(value)}</span>
+                      <span key="hidden" className="masked">{maskValue(value)}</span>
                     )}
                   </td>
                   <td className="row-actions">
                     {editing !== key && (
                       <>
                         {!revealAll && value !== '' && (
-                          <button className="icon-btn" title={visible ? 'Hide' : 'Reveal'} onClick={() => toggle(key)}>
+                          <button className="icon-btn" title={visible ? `Hide ${key}` : `Show ${key}`} aria-label={visible ? `Hide ${key}` : `Show ${key}`} onClick={() => toggle(key)}>
                             <Icon name={visible ? 'eyeOff' : 'eye'} size={14} />
                           </button>
                         )}
                         <CopyButton text={value} />
                         <button
                           className="icon-btn"
-                          title="Edit"
+                          title={`Edit ${key}`}
+                          aria-label={`Edit ${key}`}
                           onClick={() => {
                             setEditing(key);
                             setDraft(value);
@@ -317,7 +328,7 @@ function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolea
                         >
                           <Icon name="pencil" size={14} />
                         </button>
-                        <button className="icon-btn" title="Remove" onClick={() => onSave(unsetVar(text, key))}>
+                        <button className="icon-btn" title={`Remove ${key}`} aria-label={`Remove ${key}`} onClick={() => onSave(unsetVar(text, key))}>
                           <Icon name="trash" size={14} />
                         </button>
                       </>
@@ -326,10 +337,10 @@ function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolea
                 </tr>
               );
             })}
-            {entries.length === 0 && (
+            {shown.length === 0 && (
               <tr>
-                <td colSpan={3} className="muted center">
-                  No variables yet.
+                <td colSpan={3} className="muted">
+                  {entries.length === 0 ? 'No variables yet. Add the first one below.' : `No variable matches "${filter}".`}
                 </td>
               </tr>
             )}
@@ -343,8 +354,8 @@ function VarsView({ text, revealAll, onSave }: { text: string; revealAll: boolea
           add();
         }}
       >
-        <input className="mono" placeholder="NEW_KEY" value={newKey} onChange={(e) => setNewKey(e.target.value.trim())} spellCheck={false} aria-invalid={Boolean(keyError)} />
-        <input className="mono" placeholder="value" value={newValue} onChange={(e) => setNewValue(e.target.value)} spellCheck={false} />
+        <input className="mono" placeholder="NEW_KEY" aria-label="New variable name" value={newKey} onChange={(e) => setNewKey(e.target.value.trim())} spellCheck={false} aria-invalid={Boolean(keyError)} />
+        <input className="mono" placeholder="value" aria-label="New variable value" value={newValue} onChange={(e) => setNewValue(e.target.value)} spellCheck={false} />
         <button className="btn" disabled={!newKey || Boolean(keyError)}>
           <Icon name="plus" size={14} /> Add
         </button>
@@ -391,7 +402,7 @@ function RawView({ text, onSave }: { text: string; onSave: (next: string) => Pro
 
 // ── compare ─────────────────────────────────────────────────────────────────
 
-function CompareView(props: { backend: Backend; project: Project; env: string; text: string; envNames: string[]; revealAll: boolean }) {
+function CompareView(props: { backend: Backend; project: Project; env: string; text: string; envNames: string[]; filter: string; revealAll: boolean }) {
   const others = props.envNames.filter((e) => e !== props.env);
   const [other, setOther] = useState(others[0] ?? '');
   const [otherText, setOtherText] = useState<string | null>(null);
@@ -402,7 +413,7 @@ function CompareView(props: { backend: Backend; project: Project; env: string; t
     props.backend.readEnv(props.project.id, other).then(setOtherText, () => setOtherText(''));
   }, [props.backend, props.project.id, other]);
 
-  if (!other) return <div className="empty muted">Create a second environment to compare against.</div>;
+  if (!other) return <p className="muted">There is nothing to compare with yet. Create a second environment first.</p>;
 
   const a = toRecord(props.text);
   const b = toRecord(otherText ?? '');
@@ -414,32 +425,38 @@ function CompareView(props: { backend: Backend; project: Project; env: string; t
         ...d.removed.map((k) => ({ k, kind: 'only-here' })),
         ...d.added.map((k) => ({ k, kind: 'only-there' })),
         ...d.unchanged.map((k) => ({ k, kind: 'same' })),
-      ]
+      ].filter((r) => r.k.toLowerCase().includes(props.filter.toLowerCase()))
     : [];
+  const how: Record<string, string> = { changed: 'differs', 'only-here': `only in ${props.env}`, 'only-there': `only in ${other}`, same: 'same' };
 
   return (
     <div className="compare">
       <div className="compare-head">
-        <span className="mono">{props.env}</span>
-        <Icon name="diff" size={14} />
-        <select value={other} onChange={(e) => setOther(e.target.value)}>
+        <strong>{props.env}</strong>
+        <span className="muted">and</span>
+        <select aria-label="Compare with" value={other} onChange={(e) => setOther(e.target.value)}>
           {others.map((o) => (
             <option key={o}>{o}</option>
           ))}
         </select>
         {d && (
           <span className="muted small">
-            {d.changed.length} different · {d.removed.length} only in {props.env} · {d.added.length} only in {other} · {d.unchanged.length} same
+            {d.changed.length + d.removed.length + d.added.length === 0
+              ? 'Both have the same variables and values.'
+              : `${d.changed.length + d.removed.length + d.added.length} of ${plural(Object.keys({ ...a, ...b }).length, 'variable')} differ.`}
           </span>
         )}
       </div>
       <div className="table-wrap">
-        <table className="vars-table compare-table">
+        <table>
           <thead>
             <tr>
-              <th>Key</th>
+              <th>Name</th>
               <th>{props.env}</th>
               <th>{other}</th>
+              <th>
+                <span className="sr-only">Difference</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -448,6 +465,7 @@ function CompareView(props: { backend: Backend; project: Project; env: string; t
                 <td className="key mono">{k}</td>
                 <td className="value mono">{show(a[k])}</td>
                 <td className="value mono">{show(b[k])}</td>
+                <td className="how">{how[kind]}</td>
               </tr>
             ))}
           </tbody>

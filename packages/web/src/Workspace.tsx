@@ -4,10 +4,12 @@ import type { Install } from './App';
 import { browseFolders, errorMessage, type Backend, type Mode } from './backend';
 import { pickProjectFolder } from './browser';
 import { ProjectView } from './ProjectView';
-import { AGENT_PROMPT, Brand, Code, Icon, INSTALL_CLI, Modal, ThemeToggle, useToast } from './ui';
+import { AGENT_PROMPT, Brand, Code, Icon, INSTALL_CLI, Modal, ThemePicker, toneOf, useToast } from './ui';
 import { VaultPicker } from './VaultPicker';
 
 const SELECTED_KEY = 'envx.selected';
+/** Below this, reading the list is quicker than filtering it. */
+const FILTER_FROM = 9;
 
 export function Workspace(props: {
   mode: Mode;
@@ -22,6 +24,7 @@ export function Workspace(props: {
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<string | null>(() => localStorage.getItem(SELECTED_KEY));
   const [modal, setModal] = useState<'import' | 'agents' | 'vault' | null>(null);
+  const [filter, setFilter] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -68,55 +71,68 @@ export function Workspace(props: {
   }
 
   const project = projects?.find((p) => p.id === selected) ?? null;
+  const startImport = () => (mode.kind === 'browser' ? importFromBrowser() : setModal('import'));
+  const vaultName = mode.kind === 'remote' ? 'CLI vault' : 'Browser vault';
 
   return (
     <div className="app">
-      <header className="topbar">
-        <Brand />
-        <span className="mode-chip" title={mode.kind === 'remote' ? `Connected to ${mode.url}` : 'Vault stored in this browser'}>
-          <Icon name={mode.kind === 'remote' ? 'terminal' : 'folder'} size={13} />
-          {mode.kind === 'remote' ? `CLI vault · ${mode.url.replace(/^https?:\/\//, '')}` : 'Browser vault'}
-        </span>
-        <div className="spacer" />
-        {props.install.available && (
-          <button className="btn ghost small" onClick={props.install.prompt} aria-label="Install the app" title="Install the app">
-            <Icon name="download" size={14} /> <span className="label">Install</span>
-          </button>
-        )}
-        <button className="btn ghost small" onClick={() => setModal('agents')} aria-label="Terminal & agents" title="Terminal & agents">
-          <Icon name="bot" size={14} /> <span className="label">Terminal &amp; agents</span>
-        </button>
-        <button className="btn ghost small" onClick={() => setModal('vault')} aria-label="Switch vault" title="Use the browser vault or connect to the envx CLI">
-          <Icon name="link" size={14} /> <span className="label">Switch vault</span>
-        </button>
-        <ThemeToggle />
-      </header>
-
       <aside className="sidebar">
         <div className="sidebar-head">
-          <span>Projects</span>
-          <button
-            className="icon-btn"
-            title="Import project"
-            onClick={() => (mode.kind === 'browser' ? importFromBrowser() : setModal('import'))}
-          >
+          <Brand />
+          <span className="grow" />
+          <button className="icon-btn" title="Import a project" aria-label="Import a project" onClick={startImport}>
             <Icon name="plus" />
           </button>
         </div>
-        <nav>
-          {projects?.map((p) => (
-            <button key={p.id} className={`project-item ${p.id === selected ? 'selected' : ''}`} onClick={() => setSelected(p.id)}>
-              <span className="project-name">{p.name}</span>
-              {p.active && <span className="env-badge">{p.active}</span>}
-            </button>
-          ))}
+        {(projects?.length ?? 0) >= FILTER_FROM && (
+          <div className="sidebar-filter">
+            <input placeholder="Find a project" aria-label="Find a project" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          </div>
+        )}
+        <nav className="projects" aria-label="Projects">
+          {projects
+            ?.filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
+            .map((p) => (
+              <button
+                key={p.id}
+                className={`project-item ${toneOf(p.active)}`}
+                aria-current={p.id === selected || undefined}
+                title={p.name}
+                onClick={() => setSelected(p.id)}
+              >
+                <span className="lamp" />
+                <span className="project-name truncate">{p.name}</span>
+                <span className="project-env truncate">{p.active ?? 'none in use'}</span>
+              </button>
+            ))}
         </nav>
+        <div className="sidebar-foot">
+          {props.install.available && (
+            <button className="foot-item" onClick={props.install.prompt} aria-label="Install the app">
+              <Icon name="download" size={15} /> <span>Install the app</span>
+            </button>
+          )}
+          <button className="foot-item" onClick={() => setModal('agents')} aria-label="Terminal and agents">
+            <Icon name="terminal" size={15} /> <span>Terminal and agents</span>
+          </button>
+          <button
+            className="foot-item"
+            onClick={() => setModal('vault')}
+            aria-label={`${vaultName}. Switch vault`}
+            title={mode.kind === 'remote' ? `Connected to ${mode.url}. Click to switch vault` : 'Stored in this browser. Click to switch vault'}
+          >
+            <Icon name="link" size={15} /> <span className="truncate">{vaultName}</span>
+          </button>
+          <div className="foot-theme">
+            <span>Theme</span>
+            <ThemePicker />
+          </div>
+        </div>
       </aside>
 
       <main className="main">
         {loadError ? (
           <div className="empty">
-            <Icon name="alert" size={28} />
             <h2>Can't load your vault</h2>
             <p>{loadError}</p>
             <div className="row">
@@ -129,19 +145,18 @@ export function Workspace(props: {
             </div>
           </div>
         ) : projects === null ? (
-          <div className="empty muted">Loading…</div>
+          <div className="loading">Loading…</div>
         ) : project ? (
           <ProjectView key={project.id} backend={backend} mode={mode} project={project} onChanged={refresh} />
         ) : (
           <div className="empty">
-            <Icon name="folder" size={28} />
-            <h2>Import your first project</h2>
+            <h2>No projects yet</h2>
             <p>
               envx picks up every <code>.env</code>, <code>.env.staging</code>, <code>.env.production</code>… in the folder and
               turns each into an environment you can switch to.
             </p>
-            <button className="btn primary" onClick={() => (mode.kind === 'browser' ? importFromBrowser() : setModal('import'))}>
-              <Icon name="folder" /> Import a project
+            <button className="btn primary" onClick={startImport}>
+              Import a project
             </button>
             {mode.kind === 'browser' && (
               <p className="muted small">
@@ -248,7 +263,7 @@ function ImportModal(props: {
           <>
             <div className="shortcuts" aria-label="Shortcuts">
               {listing.shortcuts.map((s) => (
-                <button key={s.path} className="chip" onClick={() => go(s.path)} title={s.path || 'Drives'}>
+                <button key={s.path} className="link-btn" onClick={() => go(s.path)} title={s.path || 'Drives'}>
                   {s.label}
                 </button>
               ))}
@@ -273,7 +288,7 @@ function ImportModal(props: {
               {listing.folders.map((f) => (
                 <button key={f.path} className="folder-row" onClick={() => go(f.path)}>
                   <Icon name="folder" size={15} />
-                  <span className="folder-name">{f.name}</span>
+                  <span className="folder-name truncate">{f.name}</span>
                   {f.project ? <span className="tag">imported</span> : f.hasEnv && <span className="tag accent">.env</span>}
                 </button>
               ))}
@@ -322,8 +337,8 @@ function AgentsModal({ mode, onClose }: { mode: Mode; onClose: () => void }) {
   return (
     <Modal title="Terminal & AI agents" onClose={onClose} wide>
       {mode.kind === 'browser' && (
-        <p className="callout">
-          <Icon name="alert" size={14} /> You're using the browser vault, which the terminal and agents can't see. To share one
+        <p className="warn-text">
+          You're using the browser vault, which the terminal and agents can't see. To share one
           vault everywhere, install the CLI, import your projects there, and connect this app with <code>envx serve</code>.
         </p>
       )}

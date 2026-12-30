@@ -73,6 +73,7 @@ interface VaultStore {   // where the vault keeps its own data
   loadState(); saveState(state);
   readEnv(projectId, env); writeEnv(projectId, env, text);
   deleteEnv(projectId, env); deleteProject(projectId);
+  lock(fn);              // run fn while nothing else changes the vault
 }
 interface ProjectFS {    // access to the user's project folders
   list(root); read(root, file); write(root, file, text);
@@ -90,6 +91,14 @@ To add a platform (Electron, a VS Code extension, …), implement these two inte
 ### Dotenv parser
 
 `parse.ts` never rebuilds a file from key/value pairs. It records the line range of each assignment, and edits (`setVar`, `unsetVar`) splice only those lines. As a result, comments, blank lines, ordering and CRLF endings survive every round trip. Parsing follows the `dotenv` package: last duplicate wins, double quotes expand only `\n` and `\r`, an unquoted value ends at a whitespace-preceded `#`. `formatValue` picks the quoting style that `dotenv` reads back unchanged.
+
+### Splitting
+
+[`split.ts`](../packages/core/src/split.ts) is a pure function from one text to a `SplitPlan`: environments, assigned lines, unsure lines, leftovers. Front ends show the plan and collect `assign` choices by line number; `Vault.applySplit` recomputes the plan, refuses if the current variables would change, and writes it.
+
+### Moving a project
+
+`ProjectExport` is a project without anything specific to one machine (id, active environment, hash). It's what `envx export` encrypts, and the shape to build on for sharing projects between people.
 
 ### Switching and hand-edit detection
 
@@ -114,11 +123,14 @@ sequenceDiagram
 - Any later difference between the file and that hash is a **hand edit** (`drift`). Policies: `save` (default: move the edits into the previously active env), `discard`, `error`.
 - Saving the *active* env rewrites the target too, but refuses (`DRIFT`) when the target has hand edits, unless `force` is passed. `pull` resolves drift explicitly.
 - On import, the current target becomes the baseline hash, so the first switch is not mistaken for drift.
-- Before any of that, switching to an env listed in `project.secure` (other than the active one) throws `CONFIRM` unless the caller passes `confirm: true`. Each front end gets that from a human: a dialog, a `y/N` prompt or `--yes`, or MCP elicitation.
+- Edits made while a secure env was active are saved to `<env>-edits` instead.
+- Before any of that, switching to an env listed in `project.secure` (other than the active one) throws `CONFIRM`, as do `saveEnv`, `deleteEnv` and `pull` on it. It throws `CONFIRM` unless the caller passes `confirm: true`. Each front end gets that from a human: a dialog, a `y/N` prompt or `--yes`, or MCP elicitation.
 
 ### Concurrency
 
-The CLI, the local server and the MCP server can run at the same time against one vault. `Vault` holds no in-memory state: every call reloads `state.json`, applies its change and saves it. `NodeStore` writes through a temp file and `rename`, so readers never see a partial file. Two writes racing on the same project resolve as last-writer-wins. That's acceptable for a single-user tool, and the reason there's no long-lived cache.
+The CLI, the local server and the MCP server can run at the same time against one vault. `Vault` holds no in-memory state: every call reloads `state.json`, applies its change and saves it. `NodeStore` writes through a temp file and `rename`, so readers never see a partial file. Every change runs inside `VaultStore.lock`, from loading the state to saving it, so parallel commands never drop each other's changes. `NodeStore` uses a lock file (taken over after 10 seconds, in case a command crashed); the browser uses the Web Locks API. Reads don't lock.
+
+Environment names are unique ignoring case, because each one is a file name.
 
 ### Errors
 
@@ -199,10 +211,10 @@ Directories are created `0700` and files `0600` on POSIX. Values are not encrypt
 ## Build and CI
 
 ```
-core (tsc) ──► web (tsc --noEmit, vite build) ──► cli (tsc, copy web/dist → cli/web)
+core (tsc) ──► web (tsc --noEmit, vite build) ──► cli (tsc --noEmit, rolldown, copy web/dist → cli/web)
 ```
 
-`npm run build` runs the three in that order. The web app imports core's TypeScript source through a Vite alias, so it has no separate build step for core.
+`npm run build` runs the three in that order. The CLI is bundled into one file with core inside, since core isn't published; the npm package has no dependencies. The web app imports core's TypeScript source through a Vite alias, so it has no separate build step for core.
 
 | Workflow | Does |
 | --- | --- |

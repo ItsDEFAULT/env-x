@@ -2,31 +2,20 @@
 
 ## 1. Install
 
-envx isn't published to npm. You install it from this repository (Node.js 20 or later):
+You need Node.js 20 or later.
 
 ```sh
-git clone https://github.com/ItsDEFAULT/env-x.git
-cd env-x
-npm install
-npm run build
-npm link -w @env-x/cli
-```
-
-Check it worked:
-
-```sh
+npm install -g @env-x/cli
 envx --version
 ```
 
-`npm link` points `envx` at your clone, so keep the folder.
+**Prefer to let your AI agent do it?** Paste this, and skip the rest of this page:
 
-To **update**, run this in the clone:
+> Install @env-x/cli from npm, run `envx guide`, and follow it to set up envx for my projects.
 
-```sh
-git pull && npm install && npm run build
-```
+To **update**, run the install command again. To **uninstall**, run `npm uninstall -g @env-x/cli`. Your vault stays in `~/.envx` until you delete it.
 
-To **uninstall**, run `npm uninstall -g @env-x/cli` and delete the clone. Your vault stays in `~/.envx` until you delete it.
+To run envx from source instead, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 Prefer not to install anything? The [web app](web-app.md) can manage `.env` files on its own in Chrome or Edge.
 
@@ -47,14 +36,30 @@ envx import
   active: default → .env
 ```
 
-Each `.env*` file becomes an environment. Templates such as `.env.example` are skipped.
+Each `.env*` file becomes an environment. Templates such as `.env.example` and backups such as `.env.old` are skipped.
 
-Only have one `.env` full of commented-out alternatives? Create the other environments from it, then edit each one:
+For a monorepo, or a folder that holds all your repos, import everything at once:
 
 ```sh
-envx new staging        # copy of the active env
-envx edit staging       # opens in $EDITOR
+envx import --recursive
 ```
+
+### One `.env` full of commented-out alternatives?
+
+envx sees them and offers to split the file into environments:
+
+```
+my-app: "default" holds other environments in its comments.
+  local       5 keys, today's values
+  staging     5 keys, own values for DATABASE_URL, REDIS_URL
+  production  5 keys, own values for DATABASE_URL, REDIS_URL, STRIPE_KEY
+  Unsure which environment these belong to (left out unless you say):
+    line 17   LOG_LEVEL=••••••
+  Commented-out variables nothing uses (left out):
+    line 18   OLD_QUEUE_URL=amqp://old
+```
+
+It asks about the lines it can't place. The values your app sees don't change, and the old text is kept as `default-original` until you delete it. Said no at first? Run `envx split` any time. [How it decides](how-it-works.md#splitting-a-commented-env).
 
 ## 3. Switch
 
@@ -71,6 +76,14 @@ envx ls                 # all projects
 envx use production --all   # switch every project that has "production"
 ```
 
+At the root of a monorepo, `envx use staging` switches every project inside it.
+
+To run just one command in another environment, without touching `.env`:
+
+```sh
+envx run staging -- npm run dev
+```
+
 ## 4. Open the GUI
 
 ```sh
@@ -82,7 +95,8 @@ This opens the web app in your browser, already connected. Click an environment 
 ## 5. Let your AI agent switch for you
 
 ```sh
-claude mcp add envx -- envx mcp
+claude mcp add --scope user envx -- envx mcp   # Claude Code
+codex mcp add envx -- envx mcp                 # Codex
 ```
 
 Then ask: *"switch my-app to staging"*. See [AI agents](ai-agents.md) for other tools.
@@ -90,5 +104,6 @@ Then ask: *"switch my-app to staging"*. See [AI agents](ai-agents.md) for other 
 ## Good to know
 
 - **Hand edits are safe.** If you edit `.env` directly, envx saves your edits into the active environment on the next switch. See [How it works](how-it-works.md#hand-edits).
-- **Keep `.env` out of git.** envx doesn't change your `.gitignore`.
+- **Keep `.env` out of git.** envx warns you when git tracks or doesn't ignore it, but never changes your `.gitignore`.
+- **New laptop?** `envx export vault.envx` writes an encrypted copy of your vault; `envx restore vault.envx --into ~/code` adds it on the other machine.
 - **Different file name?** Use `envx import --target .env.local` for projects that read `.env.local`.

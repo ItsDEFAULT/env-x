@@ -27,24 +27,29 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
   const [revealAll, setRevealAll] = useState(false);
   const [modal, setModal] = useState<'rename' | 'delete' | 'unsecure' | null>(null);
   const [driftRetry, setDriftRetry] = useState<string | null>(null);
+  const [secureRetry, setSecureRetry] = useState<{ text: string; force: boolean } | null>(null);
 
   useEffect(() => {
     backend.readEnv(project.id, env).then(setText, (err) => toast(errorMessage(err), 'error'));
   }, [backend, project.id, env, version, toast]);
 
-  /** Persist a new full text; on drift, ask before overwriting the hand-edited target. */
-  async function save(next: string, force = false): Promise<boolean> {
+  /** Persist a new full text; ask first if the env is secure or the target was edited by hand. */
+  async function save(next: string, force = false, confirm = false): Promise<boolean> {
     try {
-      await backend.saveEnv(project.id, env, next, { force });
+      await backend.saveEnv(project.id, env, next, { force, confirm });
       setText(next);
       setDriftRetry(null);
+      setSecureRetry(null);
       if (active) toast(`Saved ${env} and updated ${project.target}`);
       else toast(`Saved ${env}`);
       await onChanged();
       return true;
     } catch (err) {
-      if (errorCode(err) === 'DRIFT') setDriftRetry(next);
-      else toast(errorMessage(err), 'error');
+      if (errorCode(err) === 'CONFIRM') setSecureRetry({ text: next, force });
+      else if (errorCode(err) === 'DRIFT') {
+        setSecureRetry(null);
+        setDriftRetry(next);
+      } else toast(errorMessage(err), 'error');
       return false;
     }
   }
@@ -52,7 +57,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
   async function setSecure(next: boolean) {
     try {
       await backend.setSecure(project.id, env, next);
-      toast(next ? `${env} now asks for confirmation before switching to it` : `${env} is no longer marked secure`);
+      toast(next ? `${env} now asks for confirmation before it is used or changed` : `${env} is no longer marked secure`);
       setModal(null);
       await onChanged();
     } catch (err) {
@@ -84,7 +89,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
           </button>
           <button
             className={`icon-btn ${secure ? 'on' : ''}`}
-            title={secure ? 'Secure: asks before switching to it. Click to remove the mark.' : 'Mark as secure: ask before switching to it'}
+            title={secure ? 'Secure: asks before it is used or changed. Click to remove the mark.' : 'Mark as secure: ask before it is used or changed'}
             aria-pressed={secure}
             onClick={() => (secure ? setModal('unsecure') : setSecure(true))}
           >
@@ -127,7 +132,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
               <button className="btn ghost" onClick={() => setDriftRetry(null)}>
                 Cancel
               </button>
-              <button className="btn danger" onClick={() => save(driftRetry, true)}>
+              <button className="btn danger" onClick={() => save(driftRetry, true, secure)}>
                 Overwrite {project.target}
               </button>
             </>
@@ -136,6 +141,26 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
           <p>
             Someone (or something) changed <code>{project.target}</code> since envx last wrote it. Saving now replaces those edits.
             To keep them, cancel and use <strong>Save edits now</strong> above first.
+          </p>
+        </Modal>
+      )}
+      {secureRetry !== null && (
+        <Modal
+          title={`Change ${env}?`}
+          onClose={() => setSecureRetry(null)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setSecureRetry(null)}>
+                Cancel
+              </button>
+              <button className="btn primary" onClick={() => save(secureRetry.text, secureRetry.force, true)}>
+                <Icon name="lock" size={14} /> <span className="truncate">Save {env}</span>
+              </button>
+            </>
+          }
+        >
+          <p>
+            <strong>{env}</strong> is marked secure. Save your changes to it?
           </p>
         </Modal>
       )}
@@ -154,7 +179,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
             </>
           }
         >
-          <p>Switching to {env} will no longer ask for confirmation, here, in the terminal, or from AI agents.</p>
+          <p>Using or changing {env} will no longer ask for confirmation, here, in the terminal, or from AI agents.</p>
         </Modal>
       )}
       {modal === 'rename' && (
@@ -182,7 +207,7 @@ export function EnvPanel({ backend, project, env, version, active, secure, envNa
                 className="btn danger"
                 onClick={async () => {
                   try {
-                    await backend.deleteEnv(project.id, env);
+                    await backend.deleteEnv(project.id, env, { confirm: true });
                     toast(`Deleted ${env}`);
                     setModal(null);
                     await onChanged();

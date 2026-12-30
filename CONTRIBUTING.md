@@ -10,6 +10,10 @@ npm run build      # core → web → cli (the CLI bundles the built web app)
 npm test           # core unit tests + CLI, MCP and server end-to-end tests
 ```
 
+To put your build on your PATH as `envx`: `npm link -w @env-x/cli`.
+
+To publish: bump `version` in `packages/cli/package.json`, then `npm publish -w @env-x/cli` (it builds first).
+
 Useful while developing:
 
 ```sh

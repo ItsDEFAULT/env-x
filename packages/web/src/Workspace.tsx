@@ -4,7 +4,7 @@ import type { Install } from './App';
 import { browseFolders, errorMessage, type Backend, type Mode } from './backend';
 import { pickProjectFolder } from './browser';
 import { ProjectView } from './ProjectView';
-import { Brand, Code, Icon, INSTALL_CLI, Modal, ThemeToggle, useToast } from './ui';
+import { AGENT_PROMPT, Brand, Code, Icon, INSTALL_CLI, Modal, ThemeToggle, useToast } from './ui';
 import { VaultPicker } from './VaultPicker';
 
 const SELECTED_KEY = 'envx.selected';
@@ -327,17 +327,23 @@ function AgentsModal({ mode, onClose }: { mode: Mode; onClose: () => void }) {
           vault everywhere, install the CLI, import your projects there, and connect this app with <code>envx serve</code>.
         </p>
       )}
+      <h3>Ask your agent to set it up</h3>
+      <Code>{AGENT_PROMPT}</Code>
+
       <h3>Terminal</h3>
       <Code>{INSTALL_CLI}</Code>
-      <Code>{'cd my-app && envx import\nenvx use staging      # one command to switch\nenvx ls               # every project and its active env'}</Code>
+      <Code>{'cd my-app && envx import\nenvx use staging                  # one command to switch\nenvx run staging -- npm run dev   # or run one command in an env\nenvx ls                           # every project and its active env'}</Code>
 
       <h3>Claude Code</h3>
-      <Code>{'claude mcp add envx -- envx mcp'}</Code>
+      <Code>{'claude mcp add --scope user envx -- envx mcp'}</Code>
+
+      <h3>Codex</h3>
+      <Code>{'codex mcp add envx -- envx mcp'}</Code>
 
       <h3>Cursor, Claude Desktop, other MCP clients</h3>
       <Code>{mcpJson}</Code>
       <p className="muted small">
-        Agents get tools to list projects, check status, compare environments and switch. Variable values are masked unless you
+        Agents can import projects, split commented .env files, compare environments and switch. Variable values are masked unless you
         set <code>ENVX_MCP_REVEAL=1</code>. Agents without MCP can call the CLI with <code>--json</code>.
       </p>
     </Modal>

@@ -1,6 +1,6 @@
 import { access, readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, parse, resolve, sep } from 'node:path';
+import { basename, dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { EnvxError, isEnvFile, normalizePath, type FolderEntry, type FolderListing, type Project } from '@envx/core';
 
 const WINDOWS = process.platform === 'win32';
@@ -29,6 +29,33 @@ async function envFilesIn(dir: string): Promise<string[]> {
   } catch {
     return []; // unreadable folders simply show no badge
   }
+}
+
+// Build output and dependencies can hold copies of .env files that are nobody's project.
+const SKIP_SCAN = new Set([...SKIP, 'dist', 'build', 'out', 'target', 'vendor', 'venv', 'coverage']);
+const MAX_DEPTH = 6;
+const MAX_SCAN = 20_000; // enough for a folder of repositories; keeps a scan of a whole drive short
+
+/**
+ * Folders at or below `root` that hold .env files. Inside a git repository a folder is named by its
+ * path from the repository, e.g. `shop/apps/api`, since many repos have an `api`.
+ */
+export async function findEnvFolders(root: string): Promise<{ path: string; name: string }[]> {
+  const found: { path: string; name: string }[] = [];
+  let scanned = 0;
+  const visit = async (dir: string, repo: string | null, depth: number): Promise<void> => {
+    if (++scanned > MAX_SCAN) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    if (entries.some((e) => e.name === '.git')) repo = dir;
+    if (entries.some((e) => e.isFile() && isEnvFile(e.name))) {
+      found.push({ path: dir, name: repo && repo !== dir ? relative(dirname(repo), dir).split(sep).join('/') : basename(dir) || dir });
+    }
+    if (depth >= MAX_DEPTH) return;
+    const below = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP_SCAN.has(e.name)).sort((a, b) => a.name.localeCompare(b.name));
+    await mapLimit(below, 16, (e) => visit(join(dir, e.name), repo, depth + 1));
+  };
+  await visit(root, null, 0);
+  return found.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** Run `fn` over `items`, at most `limit` at a time, keeping order. */

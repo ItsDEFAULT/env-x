@@ -51,6 +51,9 @@ export class IdbStore implements VaultStore {
   async deleteEnv(projectId: string, env: string) {
     await kv.del(`env/${projectId}/${env}`);
   }
+  lock<T>(fn: () => Promise<T>): Promise<T> {
+    return navigator.locks.request('envx-vault', fn) as Promise<T>;
+  }
   async deleteProject(projectId: string) {
     for (const key of await kv.keys(`env/${projectId}/`)) await kv.del(key);
   }

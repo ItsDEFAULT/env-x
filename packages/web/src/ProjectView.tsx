@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { EnvSummary, Project, ProjectStatus } from '@envx/core';
+import type { EnvSummary, Project, ProjectStatus, SplitPlan } from '@envx/core';
 import { errorCode, errorMessage, type Backend, type Mode } from './backend';
 import { folderPermission, forgetFolder } from './browser';
 import { EnvPanel } from './EnvPanel';
+import { SplitModal } from './SplitModal';
 import { displayRoot, Icon, Modal, useToast } from './ui';
 
 interface Props {
@@ -16,10 +17,11 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
   const toast = useToast();
   const [status, setStatus] = useState<ProjectStatus | null>(null);
   const [envs, setEnvs] = useState<EnvSummary[]>([]);
+  const [plan, setPlan] = useState<SplitPlan | null>(null);
   const [needsAccess, setNeedsAccess] = useState(false);
   const [viewing, setViewing] = useState<string | null>(project.active ?? project.envs[0] ?? null);
   const [switching, setSwitching] = useState<string | null>(null);
-  const [modal, setModal] = useState<'new' | 'settings' | null>(null);
+  const [modal, setModal] = useState<'new' | 'settings' | 'split' | null>(null);
   const [confirmSwitch, setConfirmSwitch] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bump to make EnvPanel reload
 
@@ -28,6 +30,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
       const [s, e] = await Promise.all([backend.status(project.id), backend.listEnvs(project.id)]);
       setStatus(s);
       setEnvs(e);
+      setPlan(s.active ? await backend.planSplit(project.id) : null);
       setNeedsAccess(false);
       setViewing((v) => (v && e.some((x) => x.name === v) ? v : (s.active ?? e[0]?.name ?? null)));
     } catch (err) {
@@ -84,7 +87,9 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
     else toast('Access was not granted.', 'error');
   }
 
-  const active = status?.active ?? project.active;
+  const active = status ? status.active : project.active;
+  const activeSecure = envs.some((e) => e.name === active && e.secure);
+  const splittable = plan !== null && (plan.envs.length > 1 || plan.unsure.length > 0);
 
   return (
     <div className="project">
@@ -115,9 +120,9 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
           <Icon name="alert" />
           <span>
             <code>{project.target}</code> was edited outside envx.{' '}
-            {active ? `Switching saves those edits into "${active}".` : 'Save them as an environment to keep them.'}
+            {active ? `Switching saves those edits into "${activeSecure ? `${active}-edits` : active}".` : 'Save them as an environment to keep them.'}
           </span>
-          <button className="btn small" onClick={() => run(() => backend.pull(project.id), `Saved ${project.target} into ${active ?? 'a new environment'}`)}>
+          <button className="btn small" onClick={() => run(() => backend.pull(project.id, { confirm: true }), `Saved ${project.target} into ${active ?? 'a new environment'}`)}>
             Save edits now
           </button>
           {active && (
@@ -128,6 +133,36 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
               Discard edits
             </button>
           )}
+        </div>
+      )}
+
+      {status?.shadowedBy.map((s) => (
+        <div className="banner warn" key={s.file}>
+          <Icon name="alert" />
+          <span>
+            <code>{s.file}</code> also sets {s.keys.join(', ')}. Vite, Next.js and similar load it over <code>{project.target}</code>, so
+            with those tools, switching doesn't change {s.keys.length > 1 ? 'them' : 'it'}. Remove {s.keys.length > 1 ? 'them' : 'it'} from that file, or start the app with{' '}
+            <code>envx run</code>.
+          </span>
+        </div>
+      ))}
+
+      {splittable && !status?.drift && (
+        <div className="banner">
+          <Icon name="diff" />
+          <span>
+            <strong>{plan.source}</strong> keeps other environments as commented-out lines
+            {plan.envs.length > 1 && (
+              <>
+                {' '}
+                (<strong>{plan.envs.slice(1).map((e) => e.name).join(', ')}</strong>)
+              </>
+            )}
+            . envx can turn them into environments you switch between.
+          </span>
+          <button className="btn small primary" onClick={() => setModal('split')}>
+            Review split
+          </button>
         </div>
       )}
 
@@ -147,7 +182,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
               <span className="env-option-top">
                 <span className="env-option-name">{e.name}</span>
                 {e.secure && (
-                  <span className="env-secure" title="Secure: asks for confirmation before switching to it">
+                  <span className="env-secure" title="Secure: asks for confirmation before it is used or changed">
                     <Icon name="lock" size={12} />
                     <span className="sr-only">(secure)</span>
                   </span>
@@ -217,6 +252,21 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
             <strong>{project.name}</strong>, so anything that reads it will use the {confirmSwitch} values.
           </p>
         </Modal>
+      )}
+      {modal === 'split' && plan && (
+        <SplitModal
+          backend={backend}
+          project={project}
+          initial={plan}
+          secure={activeSecure}
+          onClose={() => setModal(null)}
+          onDone={async (r) => {
+            setModal(null);
+            setViewing(r.project.active);
+            toast(`Created ${r.plan.envs.slice(1).map((e) => e.name).join(', ')}. The old text is kept as ${r.original}.`);
+            await reloadAll();
+          }}
+        />
       )}
       {modal === 'new' && (
         <NewEnvModal
@@ -333,7 +383,7 @@ function SettingsModal(props: {
       footer={
         confirming ? (
           <>
-            <span className="muted small grow">Forget this project? Its files on disk stay as they are.</span>
+            <span className="muted small grow">This deletes its {props.project.envs.length} stored environments. Files in its folder stay.</span>
             <button className="btn ghost" onClick={() => setConfirming(false)}>
               Keep
             </button>

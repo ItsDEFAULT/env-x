@@ -326,6 +326,41 @@ input[aria-invalid='true'] {
 .connect-form .btn {
   justify-self: start;
 }
+.split {
+  display: grid;
+  gap: 14px;
+}
+.split-envs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.split-envs li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.split-envs li > .small {
+  display: block;
+}
+.split-envs li > strong + .small {
+  display: inline;
+}
+.split-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.split .vars-table input {
+  width: 130px;
+}
+.warn-text {
+  color: var(--warn);
+}
 .note {
   display: flex;
   gap: 6px;

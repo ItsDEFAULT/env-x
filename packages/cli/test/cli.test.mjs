@@ -203,6 +203,26 @@ test('MCP server lists tools and switches environments', async () => {
     const list = await call('tools/list', {});
     assert.ok(list.result.tools.some((t) => t.name === 'envx_switch_environment'));
 
+    assert.ok(list.result.tools.every((t) => t.annotations), 'clients know which tools only read');
+
+    // Setting a project up without a shell: preview first, apply only when told to.
+    const tool = async (name, args) => {
+      const r = await call('tools/call', { name, arguments: args });
+      return r.result.isError ? r.result.content[0].text : JSON.parse(r.result.content[0].text);
+    };
+    const messy = join(base, 'messy');
+    mkdirSync(messy);
+    writeFileSync(join(messy, '.env'), 'DB=localhost\n# DB=u:hunter22@staging.internal\nX=1\n# X=2\n');
+    const [imported] = await tool('envx_import', { path: messy });
+    assert.deepEqual(imported.split.unsure.map((i) => i.line), [4]);
+    const args = { project: 'messy', assign: ['4=staging'] };
+    assert.equal((await tool('envx_split', args)).applied, false);
+    assert.deepEqual((await tool('envx_split', { ...args, apply: true })).environments, ['local', 'staging', 'default-original']);
+    assert.deepEqual((await tool('envx_set_variables', { project: 'messy', variables: { NEW: 'a b', X: null } })).removed, ['X']);
+    assert.equal(readFileSync(join(messy, '.env'), 'utf8').split('\n').slice(1).join('\n'), "DB=localhost\nNEW='a b'\n");
+    envx('secure', 'staging', '-p', 'messy');
+    assert.match(await tool('envx_set_variables', { project: 'messy', environment: 'staging', variables: { X: '3' } }), /can't ask them/);
+
     const res = await call('tools/call', { name: 'envx_switch_environment', arguments: { environment: 'staging' } });
     assert.equal(res.result.isError, undefined);
     assert.equal(JSON.parse(res.result.content[0].text).to, 'staging');

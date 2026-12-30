@@ -16,19 +16,41 @@ Your app keeps reading `.env` as it always has. envx only changes what's in it.
 | `.env.staging` | `staging` |
 | `.env.production.local` | `production.local` |
 | `.env.example`, `.sample`, `.template`, `.dist`, `.defaults`, `.schema`, `.vault`, `.keys`, `.me` | skipped |
+| `.env.bak`, `.backup`, `.old`, `.orig`, `.save`, `.swp`, `.tmp` | skipped |
 
 If `.env` has the same content as another file (say `.env.development`), envx marks `development` active rather than creating a duplicate `default`.
 
-Your original files are not moved or deleted.
+Your original files are not moved or deleted, unless you pass `--clean`.
+
+## Splitting a commented `.env`
+
+Many `.env` files hold every environment at once, all but one commented out. `envx split` (offered by `envx import`) turns that into real environments. For each commented-out variable it looks, in this order, at:
+
+1. a label on the line: `# DB=… # staging`
+2. the heading above it: `# ---- staging ----`
+3. the value: `localhost` means local, `db.staging.example.com` means staging, `sk_live_…` means production
+
+Then:
+
+- A variable with a single value goes into every environment.
+- A line it can't place is listed as **unsure**. You say where it goes; it is never guessed.
+- Commented-out variables nothing else uses are listed as **leftovers** and left out.
+- If an environment has no value for a variable, it is left out there and reported, rather than filled with, say, your local database.
+- Today's values never change. If they mix several environments, they're kept exactly as they are in an environment of their own.
+- The old text is kept as `<name>-original`.
 
 ## Switching
 
 `envx use staging` writes the `staging` environment into `.env` with a one-line header:
 
 ```
-# envx: staging (managed by envx; edits here are saved back to "staging" on the next switch)
+# envx: staging (managed by envx: switch with "envx use <env>"; edits made here are kept when you switch)
 DATABASE_URL=postgres://staging-db/acme
 ```
+
+**Frameworks with several `.env` files.** Vite, Next.js and similar load `.env.local` and `.env.development` over `.env`, so values there win whatever you switch to. envx warns you when that happens.
+
+**Running one command.** `envx run staging -- npm run dev` passes the variables to the command directly. They win over every `.env` file, nothing is written to disk, and two terminals can use two environments at once. References such as `${HOST}` to variables of the same environment are filled in.
 
 Environments are stored as raw text, so comments, blank lines and ordering come through exactly as you wrote them.
 
@@ -48,7 +70,7 @@ envx remembers what it last wrote to `.env`. If the file changes after that (you
 
 ## Secure environments
 
-Mark an environment as secure (`envx secure production`, or the lock in the web app) and every way of switching to it asks for confirmation first:
+Mark an environment as secure (`envx secure production`, or the lock in the web app) and every way of switching to it or changing it asks for confirmation first:
 
 | Where | How it asks |
 | --- | --- |
@@ -56,7 +78,9 @@ Mark an environment as secure (`envx secure production`, or the lock in the web 
 | Terminal | A `y/N` prompt; scripts and `--json` need `--yes`, and get exit code `3` without it |
 | AI agents (MCP) | Your agent app asks you; the agent can't confirm by itself |
 
-The check lives in the vault itself, below all of these, so no interface can skip it. Switching away from a secure environment, or re-applying the one that's already active, asks nothing. Removing the mark asks too.
+The check lives in the vault itself, below all of these, so no interface can skip it. Switching away from a secure environment, or re-applying the one that's already active, asks nothing. Removing the mark asks too. In the terminal, so do `envx run` and `--reveal`.
+
+Hand edits made to `.env` while a secure environment is active never end up in it on their own: a switch saves them as `<name>-edits`.
 
 ## Storage
 
@@ -70,6 +94,10 @@ The CLI vault lives in `~/.envx` (or `$ENVX_HOME`):
 ```
 
 The browser vault lives in the browser's IndexedDB and never leaves that browser.
+
+A lock file (`~/.envx/lock`) makes simultaneous commands wait for each other.
+
+`envx export` writes the vault to one file, encrypted with your passphrase (scrypt, AES-256-GCM), for another machine.
 
 ## Security
 

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 packages/cli/web/
+packages/cli/LICENSE
 *.tsbuildinfo
 .env
 .env.*

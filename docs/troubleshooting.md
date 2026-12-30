@@ -4,7 +4,7 @@
 Run `envx import` in the project folder, or name the project with `-p <name>`. `envx ls` lists what's imported.
 
 **I switched, but my app still uses the old values**
-Most dev servers read `.env` only at startup. Restart the server.
+Most dev servers read `.env` only at startup. Restart the server. If that doesn't help, look at `envx status`: Vite, Next.js and similar load `.env.local` and `.env.development` over `.env`, and envx lists the variables they override. Remove those lines, or start the server with `envx run <env> -- <command>`.
 
 **`envx set` / `envx edit` says `.env` was edited outside envx**
 Someone changed `.env` by hand. Run `envx pull` to keep those edits, or add `--force` to overwrite them.
@@ -29,11 +29,14 @@ The browser vault needs the File System Access API, which only Chromium browsers
 **The browser keeps asking for folder access**
 Browsers drop folder permission after a restart unless the app is installed or you chose **Allow on every visit**. Click **Allow access** in the banner, or [install the app](web-app.md#install-it-as-an-app).
 
+**"Another envx command is holding …/lock"**
+A command crashed or is stuck. If no envx command is running, delete that file.
+
 **My agent doesn't see a project**
 Agents use the CLI vault. Import the project with `envx import`. Projects in the browser vault are invisible to agents.
 
 **`envx use` exits with code 3, or says the environment "is marked secure"**
-That environment asks for confirmation before you switch to it. In a terminal, answer the prompt. In scripts, CI or `--json` mode, add `--yes`. To stop asking, run `envx secure <env> --off`.
+That environment asks for confirmation before you use or change it. In a terminal, answer the prompt. In scripts, CI or `--json` mode, add `--yes`. To stop asking, run `envx secure <env> --off`.
 
 **My AI agent says it "can't ask" me before switching**
 The environment is marked secure, and your agent app doesn't support MCP elicitation, so envx can't show you the question. Switch it yourself (`envx use <env>` or the web app), or remove the mark if you don't need it.

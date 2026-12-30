@@ -20,6 +20,12 @@ export class MemoryStore implements VaultStore {
   async deleteEnv(projectId: string, env: string) {
     this.envs.delete(`${projectId}/${env}`);
   }
+  private queue: Promise<unknown> = Promise.resolve();
+  lock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
   async deleteProject(projectId: string) {
     for (const key of [...this.envs.keys()]) if (key.startsWith(projectId + '/')) this.envs.delete(key);
   }

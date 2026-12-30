@@ -154,9 +154,28 @@ export function diffEnv(from: string, to: string): EnvDiff {
   return diff;
 }
 
-/** Hide a secret while keeping enough shape to recognize it. */
+/** Replace `${NAME}` with NAME's value from the same environment, as frameworks do when they load a `.env`. */
+export function expandVars(vars: Record<string, string>): Record<string, string> {
+  const expand = (value: string, seen: string[]): string =>
+    value.replace(/(?<!\\)\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (whole, name: string) =>
+      Object.hasOwn(vars, name) && !seen.includes(name) ? expand(vars[name], [...seen, name]) : whole,
+    );
+  return Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, expand(v, [k])]));
+}
+
+/**
+ * Hide a secret while keeping enough shape to recognize it. URLs keep their scheme and host, which
+ * is what tells one environment from another; credentials, path and query stay hidden.
+ */
 export function maskValue(value: string): string {
   if (value === '') return '';
+  const url = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)(.*)$/is.exec(value);
+  if (url) {
+    const at = url[2].lastIndexOf('@');
+    const host = url[2].slice(at + 1);
+    // An "@" later on means the password holds a "/", so what looks like the host is not one.
+    if (/^[\w.-]+(:\d+)?$/.test(host) && !url[3].includes('@')) return `${url[1]}${at < 0 ? '' : '••••••@'}${host}${url[3].length > 1 ? '/••••••' : ''}`;
+  }
   if (value.length <= 8) return '•'.repeat(6);
   return value.slice(0, 3) + '•'.repeat(6) + ` (${value.length} chars)`;
 }

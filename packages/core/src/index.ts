@@ -1,4 +1,5 @@
 export * from './parse.js';
+export * from './split.js';
 export * from './vault.js';
 export * from './memory.js';
 export * from './folders.js';
@@ -24,6 +25,8 @@ export const VAULT_METHODS = [
   'switchEnv',
   'setSecure',
   'pull',
+  'planSplit',
+  'applySplit',
 ] as const;
 
 export type VaultMethod = (typeof VAULT_METHODS)[number];

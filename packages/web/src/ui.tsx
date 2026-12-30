@@ -188,10 +188,11 @@ export function Brand() {
   );
 }
 
-export const REPO_URL ='https://github.com/ItsDEFAULT/env-x';
+export const REPO_URL = 'https://github.com/ItsDEFAULT/env-x';
 
-/** envx is installed from source; it is not published to npm. */
-export const INSTALL_CLI = `git clone ${REPO_URL}.git\ncd env-x && npm install && npm run build\nnpm link -w @env-x/cli`;
+export const INSTALL_CLI = 'npm install -g @env-x/cli';
+
+export const AGENT_PROMPT = 'Install @env-x/cli from npm, run `envx guide`, and follow it to set up envx for my projects.';
 
 export function displayRoot(root: string): string {
   return root.startsWith('handle:') ? 'Folder access granted in this browser' : root;

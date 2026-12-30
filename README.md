@@ -10,21 +10,26 @@
 
 <p align="center"><a href="https://itsdefault.github.io/env-x/"><strong>Try it in your browser</strong></a> · no install, works in Chrome and Edge</p>
 
-Stop commenting and uncommenting variables to change environments. envx imports the `.env` files from all your projects and switches between development, staging and production with one click, one command, or one tool call from your AI agent. Everything stays on your machine.
+Stop commenting and uncommenting variables to change environments. envx imports the `.env` files from all your projects, turns the commented-out alternatives inside them into real environments, and switches with one click, one command, or by asking your AI agent. Everything stays on your machine.
 
 ![envx web app](docs/assets/screenshot.png)
 
 ## Quick start
 
+**Ask your agent.** Paste this into Claude Code, Codex or Cursor:
+
+> Install @env-x/cli from npm, run `envx guide`, and follow it to set up envx for my projects.
+
+**Or do it yourself:**
+
 ```sh
-git clone https://github.com/ItsDEFAULT/env-x.git
-cd env-x && npm install && npm run build
-npm link -w @env-x/cli     # puts `envx` on your PATH
+npm install -g @env-x/cli
 
 cd ~/code/my-app
-envx import                # .env, .env.staging, .env.production → environments
-envx use staging           # switch
-envx ui                    # open the GUI
+envx import                        # .env, .env.staging… → environments; offers to split a commented .env
+envx use staging                   # switch .env to staging
+envx run staging -- npm run dev    # or run one command in staging, without touching .env
+envx ui                            # open the GUI
 ```
 
 Requires Node.js 20 or later.

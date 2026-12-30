@@ -181,7 +181,9 @@ test('the background server lives as long as a window is open', { timeout: 40_00
     const open = async () => {
       const window = new AbortController();
       const headers = { authorization: `Bearer ${envx(['token']).out.trim()}` };
-      assert.equal((await fetch('http://127.0.0.1:4394/api/window', { headers, signal: window.signal })).status, 200);
+      const res = await fetch('http://127.0.0.1:4394/api/window', { headers, signal: window.signal });
+      assert.equal(res.status, 200);
+      res.text().catch(() => {}); // keep reading, as the app does: an unread response is closed when garbage collected
       return window;
     };
     (await open()).abort();

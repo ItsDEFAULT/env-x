@@ -87,10 +87,10 @@ envx run staging -- npm run dev
 ## 4. Open the GUI
 
 ```sh
-envx ui
+envx app
 ```
 
-This opens the web app in your browser, already connected. Click an environment to switch to it. See [Web app](web-app.md).
+This adds envx to your app menu and opens it in its own window. Click the round button next to an environment to switch to it. (`envx ui` opens it in a browser tab instead.) See [Web app](web-app.md).
 
 ## 5. Let your AI agent switch for you
 

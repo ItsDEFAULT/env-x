@@ -15,6 +15,9 @@ Import with `envx import --target .env.local`, or change **Target file** in the 
 **`envx ui` says "already running"**
 Another `envx ui` or `envx serve` is using port 4280. It opens that one instead. To run a second one, pass `--port <n>`.
 
+**The app says "envx isn't running"**
+Click **Start envx**, or open envx from your Start menu or app menu. If the button does nothing, run `envx app` in a terminal once.
+
 **The hosted web app can't connect to my CLI**
 - Make sure `envx serve` is running.
 - Start it with `--origin` set to the exact web app URL, e.g. `envx serve --origin https://itsdefault.github.io/env-x`.

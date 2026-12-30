@@ -149,6 +149,54 @@ test('nothing is lost silently: edit, forget, typos, stdin values, --clean', () 
   assert.equal(envx(['forget', '--yes']).code, 0);
 });
 
+test('envx app adds a launcher, runs a background server, and cleans up after itself', async () => {
+  const { base, envx } = sandbox({});
+  const env = { APPDATA: join(base, 'roaming'), HOME: base, XDG_DATA_HOME: join(base, 'share') };
+  const health = () => fetch('http://127.0.0.1:4397/api/health').then((r) => r.json(), () => null);
+  try {
+    const { launcher } = envx(['app', '--no-open', '--port', '4397', '--json'], { env }).json();
+    assert.ok(launcher.startsWith(base) && existsSync(launcher));
+    assert.equal((await health()).app, 'envx');
+    if (process.platform === 'darwin') {
+      execFileSync('plutil', ['-lint', join(launcher, 'Contents', 'Info.plist')]);
+      assert.match(readFileSync(join(launcher, 'Contents', 'MacOS', 'envx'), 'utf8'), /'app' '--port' '4397'/);
+    }
+    if (process.platform === 'linux') assert.match(readFileSync(launcher, 'utf8'), /Exec=".*" ".*index\.js" "app"/);
+    assert.equal((await fetch('http://127.0.0.1:4397/api/quit', { method: 'POST' })).status, 404, 'needs the token');
+    assert.equal(envx(['app', '--no-open', '--port', '4397'], { env }).code, 0, 'opening it again reuses the server');
+  } finally {
+    const { removed } = envx(['app', '--remove', '--port', '4397', '--json'], { env }).json();
+    assert.equal(existsSync(removed), false);
+  }
+  assert.equal(await health(), null, 'the server stopped');
+});
+
+test('the background server lives as long as a window is open', { timeout: 40_000 }, async () => {
+  const { base, envx } = sandbox({});
+  const env = { APPDATA: join(base, 'roaming'), HOME: base, XDG_DATA_HOME: join(base, 'share') };
+  const up = () => fetch('http://127.0.0.1:4394/api/health').then(() => true, () => false);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  envx(['app', '--no-open', '--port', '4394'], { env });
+  try {
+    const open = async () => {
+      const window = new AbortController();
+      const headers = { authorization: `Bearer ${envx(['token']).out.trim()}` };
+      assert.equal((await fetch('http://127.0.0.1:4394/api/window', { headers, signal: window.signal })).status, 200);
+      return window;
+    };
+    (await open()).abort();
+    await wait(3000);
+    const second = await open(); // a reload
+    await wait(11_000);
+    assert.equal(await up(), true, 'stays while a window is open');
+    second.abort();
+    await wait(12_000);
+    assert.equal(await up(), false, 'stops after the last one closed');
+  } finally {
+    envx(['app', '--remove', '--port', '4394'], { env });
+  }
+});
+
 test('warns when git would pick up the secrets', () => {
   const { work, envx, put } = sandbox({ '.env': 'A=1\n', '.env.staging': 'A=2\n' });
   execFileSync('git', ['init', '-q'], { cwd: work });

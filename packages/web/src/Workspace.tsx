@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FolderListing, ImportResult, Project } from '@envx/core';
 import type { Install } from './App';
-import { browseFolders, errorMessage, type Backend, type Mode } from './backend';
+import { browseFolders, errorCode, errorMessage, keepConnected, type Backend, type Mode } from './backend';
 import { pickProjectFolder } from './browser';
 import { ProjectView } from './ProjectView';
 import { AGENT_PROMPT, Brand, Code, Icon, INSTALL_CLI, Modal, ThemePicker, toneOf, useToast } from './ui';
@@ -21,7 +21,7 @@ export function Workspace(props: {
   const { mode, backend } = props;
   const toast = useToast();
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<{ message: string; offline: boolean } | null>(null);
   const [selected, setSelected] = useState<string | null>(() => localStorage.getItem(SELECTED_KEY));
   const [modal, setModal] = useState<'import' | 'agents' | 'vault' | null>(null);
   const [filter, setFilter] = useState('');
@@ -30,10 +30,10 @@ export function Workspace(props: {
     try {
       const list = await backend.listProjects();
       setProjects(list);
-      setLoadError('');
+      setLoadError(null);
       setSelected((s) => (s && list.some((p) => p.id === s) ? s : (list[0]?.id ?? null)));
     } catch (err) {
-      setLoadError(errorMessage(err));
+      setLoadError({ message: errorMessage(err), offline: errorCode(err) === 'OFFLINE' });
     }
   }, [backend]);
 
@@ -44,6 +44,8 @@ export function Workspace(props: {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [refresh]);
+
+  useEffect(() => (mode.kind === 'remote' ? keepConnected(mode, refresh) : undefined), [mode, refresh]);
 
   useEffect(() => {
     if (selected) localStorage.setItem(SELECTED_KEY, selected);
@@ -133,9 +135,14 @@ export function Workspace(props: {
       <main className="main">
         {loadError ? (
           <div className="empty">
-            <h2>Can't load your vault</h2>
-            <p>{loadError}</p>
+            <h2>{loadError.offline ? "envx isn't running" : "Can't load your vault"}</h2>
+            <p>{loadError.offline ? 'Start it and your projects appear here by themselves.' : loadError.message}</p>
             <div className="row">
+              {loadError.offline && (
+                <a className="btn primary" href="envx://start">
+                  Start envx
+                </a>
+              )}
               <button className="btn" onClick={refresh}>
                 Retry
               </button>
@@ -143,6 +150,11 @@ export function Workspace(props: {
                 Switch vault
               </button>
             </div>
+            {loadError.offline && (
+              <p className="small">
+                If nothing happens, run <code>envx app</code> in a terminal once. After that, this button works. {loadError.message}
+              </p>
+            )}
           </div>
         ) : projects === null ? (
           <div className="loading">Loading…</div>

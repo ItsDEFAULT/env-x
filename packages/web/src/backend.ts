@@ -57,7 +57,7 @@ async function rpc(url: string, token: string, method: string, args: unknown[]):
   } catch {
     // From a hosted copy, Chrome also blocks this until the user allows local network access.
     const hint = new URL(url).origin === location.origin ? '' : ' If your browser asked to let this site access apps on your device, choose Allow.';
-    throw new EnvxError('INVALID', `Can't reach envx at ${url}. Is \`envx serve\` running?${hint}`);
+    throw new EnvxError('OFFLINE', `Can't reach envx at ${url}.${hint}`);
   }
   const body = (await res.json().catch(() => ({}))) as { result?: unknown; error?: { code: string; message: string } };
   if (body.error) throw new EnvxError(body.error.code as ErrorCode, body.error.message);
@@ -67,6 +67,30 @@ async function rpc(url: string, token: string, method: string, args: unknown[]):
 
 function remoteBackend(url: string, token: string): Backend {
   return Object.fromEntries(VAULT_METHODS.map((m) => [m, (...args: unknown[]) => rpc(url, token, m, args)])) as unknown as Backend;
+}
+
+/**
+ * Tell the server this window is open, for as long as it is: one started by `envx app` stops after the
+ * last window closes. Calls `onBack` when a server that was gone answers again.
+ */
+export function keepConnected(mode: Extract<Mode, { kind: 'remote' }>, onBack: () => void): () => void {
+  const closed = new AbortController();
+  void (async () => {
+    let gone = false;
+    while (!closed.signal.aborted) {
+      try {
+        const res = await fetch(`${mode.url}/api/window`, { headers: { authorization: `Bearer ${mode.token}` }, signal: closed.signal });
+        if (!res.ok) return; // wrong token, or a server without this
+        if (gone) onBack();
+        await res.text(); // never ends while both sides are there
+      } catch {
+        // Not running right now.
+      }
+      gone = true;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  })();
+  return () => closed.abort();
 }
 
 /** List folders on the envx server's machine, for the CLI vault's folder picker. */

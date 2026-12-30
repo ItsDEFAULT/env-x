@@ -10,6 +10,7 @@ import {
   EnvxError, expandVars, isSecure, maskValue, needsConfirm, parseEnv, toRecord,
   type DriftPolicy, type Project, type RestoreResult, type SplitItem, type SplitPlan, type SwitchResult, type Vault,
 } from '@envx/core';
+import { DEFAULT_PORT, openApp, openBrowser, removeApp, serverVersion } from './app.js';
 import { describePlan, importFolders, noProject, parseAssign, shadowWarning, warningsFor, withinRange, worthSplitting } from './actions.js';
 import { GUIDE } from './guide.js';
 import { createVault, daemonToken } from './node.js';
@@ -67,7 +68,9 @@ Moving to another machine
 
 GUI and agents
   guide                     Setup instructions for AI agents: "run envx guide and follow it"
-  ui                        Open the envx web app on this machine
+  app                       Install envx as a desktop app and open it
+      --remove              Remove it again
+  ui                        Open the web app in your browser, served from this terminal
   serve                     Run the local API so the hosted web app can connect
       --port <n>            Port (default: 4280)
       --origin <url>        Allow a hosted web app URL (repeatable; also $ENVX_ORIGINS)
@@ -85,7 +88,7 @@ Exit codes: 0 ok, 1 error, 2 not in a project, 3 needs confirmation (-y)
 
 // ── args ──────────────────────────────────────────────────────────────────
 
-const BOOL_FLAGS = new Set(['json', 'reveal', 'all', 'discard', 'strict', 'empty', 'force', 'help', 'version', 'no-open', 'yes', 'off', 'recursive', 'split', 'update', 'clean']);
+const BOOL_FLAGS = new Set(['json', 'reveal', 'all', 'discard', 'strict', 'empty', 'force', 'help', 'version', 'no-open', 'yes', 'off', 'recursive', 'split', 'update', 'clean', 'remove', 'background']);
 const VALUE_FLAGS = new Set(['project', 'env', 'name', 'target', 'from', 'port', 'origin', 'assign', 'into']);
 const ALIASES: Record<string, string> = { p: 'project', e: 'env', h: 'help', v: 'version', y: 'yes', r: 'recursive' };
 
@@ -176,25 +179,6 @@ function driftPolicy(args: Args): DriftPolicy {
   if (args.flags.strict) return 'error';
   if (args.flags.discard) return 'discard';
   return 'save';
-}
-
-function openBrowser(url: string): void {
-  const [cmd, cmdArgs] =
-    process.platform === 'win32'
-      ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
-      : process.platform === 'darwin'
-        ? ['open', [url]]
-        : ['xdg-open', [url]];
-  spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
-}
-
-async function existingDaemon(port: number): Promise<boolean> {
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1000) });
-    return ((await res.json()) as { app?: string }).app === 'envx';
-  } catch {
-    return false;
-  }
 }
 
 function editorCommand(): string {
@@ -673,18 +657,29 @@ async function main(argv: string[]): Promise<void> {
     case 'token':
       return print(await daemonToken(), { token: await daemonToken() });
 
+    case 'app': {
+      const port = Number(args.flags.port ?? process.env.ENVX_PORT ?? DEFAULT_PORT);
+      if (args.flags.remove) {
+        const launcher = await removeApp(port);
+        return print(`${c.green('✔')} Removed the envx app. Your vault is untouched.`, { removed: launcher });
+      }
+      const app = await openApp(port, !args.flags['no-open']);
+      const where = process.platform === 'win32' ? 'the Start menu' : process.platform === 'darwin' ? '~/Applications' : 'your app menu';
+      return print(`${c.green('✔')} envx is in ${where}${args.flags['no-open'] ? '.' : ', and open now.'}\n${c.dim('  Nothing keeps running after you close it. Remove it with: envx app --remove')}`, app);
+    }
+
     case 'ui':
     case 'serve': {
-      const port = Number(args.flags.port ?? process.env.ENVX_PORT ?? 4280);
+      const port = Number(args.flags.port ?? process.env.ENVX_PORT ?? DEFAULT_PORT);
       const token = await daemonToken();
       const origins = [...(args.multi.origin ?? []), ...(process.env.ENVX_ORIGINS?.split(',').filter(Boolean) ?? [])];
       const appUrl = `http://127.0.0.1:${port}/#token=${token}`;
-      if (command === 'ui' && (await existingDaemon(port))) {
+      if (command === 'ui' && (await serverVersion(port)) !== null) {
         console.log(`envx is already running at http://127.0.0.1:${port}`);
         if (!args.flags['no-open']) openBrowser(appUrl);
         return;
       }
-      const { url } = await startServer({ vault, token, port, host: '127.0.0.1', origins, web: true });
+      const { url } = await startServer({ vault, token, port, host: '127.0.0.1', origins, web: true, background: Boolean(args.flags.background) });
       console.log(`${c.green('●')} envx is running at ${c.bold(url)}  ${c.dim('(Ctrl+C to stop)')}`);
       if (command === 'ui') {
         console.log(c.dim(`  Opening ${url} …`));

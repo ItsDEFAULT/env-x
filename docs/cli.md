@@ -76,19 +76,20 @@ Both ask for the passphrase, or read `ENVX_PASSPHRASE`.
 
 | Command | Description |
 | --- | --- |
+| `envx app` | Install envx as a desktop app (Start menu, `~/Applications` or your Linux app menu) and open its window. Its server stops when you close the window. `--remove` takes it out again. |
 | `envx ui` | Serve the web app on `http://127.0.0.1:4280` and open it, already connected. |
 | `envx serve` | Serve the API only, so a [hosted copy](web-app.md#connect-a-hosted-copy) of the web app can connect. Prints the URL and token. |
 | `envx token` | Print the token the web app uses to connect. |
 | `envx guide` | Print setup instructions for [AI agents](ai-agents.md). |
 | `envx mcp` | Run the MCP server over stdio for [AI agents](ai-agents.md). |
 
-`ui` / `serve` options:
+`app` / `ui` / `serve` options:
 
 | Option | Default | |
 | --- | --- | --- |
 | `--port <n>` | `4280` | Port to listen on |
 | `--origin <url>` | none | Allow a hosted web app, e.g. `https://itsdefault.github.io/env-x`. Repeatable. |
-| `--no-open` | | `ui` only: don't open the browser |
+| `--no-open` | | `app` and `ui`: don't open a window |
 
 ## Global options
 

@@ -2,15 +2,29 @@
 
 The web app does everything the CLI does, with a click: import projects, switch environments, and edit, compare and reveal variables.
 
-## Run it locally
+## Open it like any other app
+
+```sh
+envx app
+```
+
+Run this once (or let your AI agent do it). It adds envx to your Start menu, `~/Applications` or Linux app menu, and opens it in its own window, connected to the same vault as the CLI and your AI agents.
+
+From then on, open envx from there, also after a restart. Opening it starts a small local server; closing the last window stops it. Nothing runs in between, and nothing starts at login.
+
+To keep it on your taskbar or Dock, pin the **app menu entry**. If you pin the open window instead, it may only remember the address: envx then shows a **Start envx** button when it isn't running.
+
+`envx app --remove` takes it out again.
+
+## Or in a browser tab
 
 ```sh
 envx ui
 ```
 
-It opens at `http://127.0.0.1:4280`, connected to the same vault as the CLI and your AI agents.
+It opens at `http://127.0.0.1:4280` and runs until you press Ctrl+C.
 
-## Install it as an app
+## Install the hosted copy
 
 The web app is a Progressive Web App. In Chrome or Edge, click the install icon in the address bar, or the **Install** button in the app. It then opens in its own window and works offline.
 

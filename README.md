@@ -29,7 +29,7 @@ cd ~/code/my-app
 envx import                        # .env, .env.staging… → environments; offers to split a commented .env
 envx use staging                   # switch .env to staging
 envx run staging -- npm run dev    # or run one command in staging, without touching .env
-envx ui                            # open the GUI
+envx app                           # install the desktop app and open it
 ```
 
 Requires Node.js 20 or later.

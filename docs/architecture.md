@@ -147,8 +147,12 @@ Domain errors are `EnvxError` with a `code`: `NOT_FOUND`, `EXISTS`, `INVALID`, `
 | Route | Auth | Purpose |
 | --- | --- | --- |
 | `GET /api/health` | none | `{ app: "envx", version }`. Lets the web app detect a daemon. |
+| `GET /api/window` | bearer token | Held open by every open app window. A server started by `envx app` stops 10 seconds after the last one ends. |
+| `POST /api/quit` | bearer token | Stops a server started by `envx app`, e.g. to replace it after an update |
 | `POST /api/rpc` | bearer token | `{ method, args }` → `{ result }` or `{ error: { code, message } }` |
 | `GET /*` | none | Bundled web app, with SPA fallback |
+
+`envx app` ([`app.ts`](../packages/cli/src/app.ts)) starts the server detached, writes an app menu entry that runs `envx app` again, and opens a Chromium window without browser controls (or a normal tab if there is no Chromium browser). It also registers `envx://`, which the web app's **Start envx** button uses when no server answers. The link's content is ignored, so a website can at most start envx.
 
 The RPC surface **is** the `Vault` API: `method` must be in `VAULT_METHODS` (exported by core), and `args` are passed straight to that method. The web app's `RemoteBackend` builds a proxy from the same list, so the browser and the daemon can't drift apart. Domain errors return HTTP 200 with an `error` body; transport problems use HTTP status codes.
 

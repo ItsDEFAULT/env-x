@@ -36,13 +36,21 @@ Rules
      claude mcp add --scope user envx -- envx mcp      (Claude Code)
      codex mcp add envx -- envx mcp                    (Codex)
 
-6. Offer to add this to the project's CLAUDE.md or AGENTS.md:
+6. Give the user something to look at:
+     envx app
+   This puts envx in their Start menu, Applications folder or app menu and opens its window, where
+   they can see and switch environments without you. Tell them it's there and opens like any other
+   app. (Over SSH or in a
+   container there is no screen; skip this.)
+
+7. Offer to add this to the project's CLAUDE.md or AGENTS.md:
      Environments are managed by envx. Don't read or edit .env. Check with \`envx status\`, switch
      with \`envx use <env>\`, or run one command in an environment: \`envx run <env> -- <command>\`.
 
 Day to day
   envx status                          active environment, warnings
   envx use staging                     switch (at a monorepo root: every project in it)
+  envx app                             open the envx window for the user
   envx run staging -- npm run dev      run one command in an environment without touching .env
   envx diff staging                    keys that differ from the active environment
 Every command takes --json, and -p <project> outside the project folder.

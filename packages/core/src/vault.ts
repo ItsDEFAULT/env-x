@@ -48,7 +48,7 @@ export interface ProjectFS {
   realpath?(root: string): Promise<string>;
 }
 
-export type ErrorCode = 'NOT_FOUND' | 'EXISTS' | 'INVALID' | 'DRIFT' | 'NO_PROJECT' | 'PERMISSION' | 'CONFIRM';
+export type ErrorCode = 'NOT_FOUND' | 'EXISTS' | 'INVALID' | 'DRIFT' | 'NO_PROJECT' | 'PERMISSION' | 'CONFIRM' | 'OFFLINE';
 
 export class EnvxError extends Error {
   constructor(

@@ -6,7 +6,7 @@ Your agent can set envx up, split messy `.env` files and switch environments, wi
 
 > Install @env-x/cli from npm, run `envx guide`, and follow it to set up envx for my projects.
 
-`envx guide` prints step-by-step instructions written for agents: import, preview the split, ask you about unclear lines, apply, point out leaks, connect the MCP server.
+`envx guide` prints step-by-step instructions written for agents: import, preview the split, ask you about unclear lines, apply, point out leaks, connect the MCP server, and open the [envx app](web-app.md) so you can see and switch environments yourself.
 
 ## Connect the MCP server
 
@@ -44,6 +44,7 @@ The agent uses the CLI vault (`~/.envx`). Projects imported only in the web app'
 | `envx_split` | Preview, then apply, splitting a commented `.env` into environments |
 | `envx_create_environment` | Create an environment, copied from another |
 | `envx_set_variables` | Set or remove variables that aren't secret |
+| `envx_open_app` | Open the envx window on your screen, and add it to your app menu the first time |
 | `envx_list_projects` | All projects, their environments and the active one |
 | `envx_status` | Active environment and whether `.env` has hand edits |
 | `envx_switch_environment` | Switch a project to an environment |

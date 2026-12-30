@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline';
 import { resolve as resolvePath } from 'node:path';
 import { EnvxError, isSecure, maskValue, needsConfirm, parseEnv, type Project, type SplitAssign, type Vault } from '@envx/core';
+import { DEFAULT_PORT, openApp } from './app.js';
 import { describePlan, importFolders, noProject, parseAssign, warningsFor, withinRange, worthSplitting } from './actions.js';
 import { VERSION } from './version.js';
 
@@ -22,6 +23,7 @@ const projectProp = {
 const INSTRUCTIONS = `envx manages the .env files of the user's projects.
 - To change what a project runs against, call envx_switch_environment, or run one command in an environment from the shell: \`envx run <env> -- <command>\`. Don't edit or read .env files yourself.
 - To set a project up: envx_import, then for each result with a "split" call envx_split to preview, show the user the environments and ask where the unsure lines belong, and call envx_split with apply: true.
+- Finish every setup by calling envx_open_app, so the user has a window to see and switch environments in. Call it too when they want to look or switch themselves.
 - Pass on "warnings" to the user, and offer to protect production: \`envx secure production -p <project>\`.
 - Values are masked. Don't ask for secrets in the chat: have the user run \`envx set KEY -p <project> -e <env>\` in their terminal, which prompts without echo.`;
 
@@ -29,6 +31,8 @@ const INSTRUCTIONS = `envx manages the .env files of the user's projects.
 const READS = { readOnlyHint: true, openWorldHint: false };
 const ADDS = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const CHANGES = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+
+const OPEN_APP_NEXT = 'Once every project is set up, call envx_open_app so the user can see and switch their environments.';
 
 const TOOLS = [
   {
@@ -97,6 +101,13 @@ const TOOLS = [
       },
       required: ['variables'],
     },
+  },
+  {
+    name: 'envx_open_app',
+    annotations: ADDS,
+    description:
+      "Open the envx window on the user's screen, where they can see, switch and edit environments themselves. The first time, this also adds envx to their Start menu, Applications folder or app menu. Tell the user it opens like any other app.",
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'envx_list_projects',
@@ -196,6 +207,7 @@ async function callTool(vault: Vault, name: string, args: Args, askUser: AskUser
         skipped: r.skipped,
         split: worthSplitting(r.plan) ? describePlan(r.plan) : null,
         warnings: r.warnings,
+        next: worthSplitting(r.plan) ? 'Preview the split with envx_split.' : OPEN_APP_NEXT,
       }));
     }
     case 'envx_split': {
@@ -216,6 +228,7 @@ async function callTool(vault: Vault, name: string, args: Args, askUser: AskUser
         environments: r.project.envs,
         original_kept_as: r.original,
         split: describePlan(r.plan),
+        next: OPEN_APP_NEXT,
       };
     }
     case 'envx_create_environment': {
@@ -238,6 +251,10 @@ async function callTool(vault: Vault, name: string, args: Args, askUser: AskUser
       if (Object.keys(set).length) await vault.setVars(id, env, set, { confirm });
       if (unset.length) await vault.unsetVars(id, env, unset, { confirm });
       return { project: project.name, environment: env, set: Object.keys(set), removed: unset, file_updated: env === project.active ? project.target : null };
+    }
+    case 'envx_open_app': {
+      const app = await openApp(Number(process.env.ENVX_PORT ?? DEFAULT_PORT));
+      return { opened: true, app_menu_entry: app.launcher, url: app.url };
     }
     case 'envx_list_projects': {
       const projects = await vault.listProjects();

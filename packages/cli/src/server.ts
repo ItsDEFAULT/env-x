@@ -16,6 +16,8 @@ export interface ServeOptions {
   origins: string[];
   /** Serve the bundled web app as well as the API. */
   web: boolean;
+  /** Started by `envx app` rather than in a terminal: stops with its last window, or when asked to. */
+  background?: boolean;
 }
 
 const MIME: Record<string, string> = {
@@ -33,6 +35,9 @@ const MIME: Record<string, string> = {
 const WEB_ROOT = fileURLToPath(new URL('../web', import.meta.url));
 const METHODS = new Set<string>(VAULT_METHODS);
 const MAX_BODY = 5 * 1024 * 1024;
+/** Time for the first window to show up, and for a window to come back after a reload. */
+const FIRST_WINDOW_MS = 60_000;
+const LAST_WINDOW_MS = 10_000;
 
 /** `--origin` may be the full app URL (e.g. https://you.github.io/env-x); CORS only compares the origin. */
 function toOrigin(url: string): string {
@@ -80,6 +85,14 @@ export function startServer(opts: ServeOptions): Promise<{ url: string; close: (
   const selfHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const allowedOrigins = new Set([...[...selfHosts].map((h) => `http://${h}`), ...opts.origins.map(toOrigin)]);
 
+  let windows = 0;
+  let leaving: NodeJS.Timeout | undefined;
+  const stopUnlessUsed = (ms: number) => {
+    clearTimeout(leaving);
+    if (opts.background) leaving = setTimeout(() => windows === 0 && process.exit(0), ms);
+  };
+  stopUnlessUsed(FIRST_WINDOW_MS);
+
   const server = createServer(async (req, res) => {
     try {
       if (!selfHosts.has(req.headers.host ?? '')) {
@@ -104,6 +117,19 @@ export function startServer(opts: ServeOptions): Promise<{ url: string; close: (
 
       if (url.pathname === '/api/health') {
         return json(res, 200, { app: 'envx', version: VERSION });
+      }
+
+      if (url.pathname === '/api/quit' && opts.background && req.method === 'POST' && safeEqual(req.headers.authorization ?? '', `Bearer ${token}`)) {
+        res.once('finish', () => process.exit(0));
+        return json(res, 200, {});
+      }
+
+      // Every open app keeps one of these requests open; it ends when the window does.
+      if (url.pathname === '/api/window' && safeEqual(req.headers.authorization ?? '', `Bearer ${token}`)) {
+        windows++;
+        res.once('close', () => --windows === 0 && stopUnlessUsed(LAST_WINDOW_MS));
+        res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+        return res.flushHeaders();
       }
 
       if (url.pathname === '/api/rpc') {

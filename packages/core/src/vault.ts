@@ -157,7 +157,7 @@ export function envNameForFile(file: string): string {
   return file === '.env' ? 'default' : file.slice('.env.'.length);
 }
 
-const ENV_ORDER = ['default', 'local', 'dev', 'development', 'test', 'staging', 'preview', 'prod', 'production'];
+const ENV_ORDER = ['default', 'local', 'dev', 'development', 'test', 'staging', 'preprod', 'nonprod', 'preview', 'prod', 'production'];
 
 /** Familiar environments first, in pipeline order; anything else alphabetically after. */
 export function compareEnvNames(a: string, b: string): number {

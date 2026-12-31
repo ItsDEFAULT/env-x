@@ -1,6 +1,6 @@
 {
   "name": "@env-x/cli",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Switch between .env environments with one command, from a GUI, or by asking your AI agent.",
   "license": "MIT",
   "repository": {

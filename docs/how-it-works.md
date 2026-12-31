@@ -30,12 +30,16 @@ Many `.env` files hold every environment at once, all but one commented out. `en
 2. the heading above it: `# ---- staging ----`
 3. the value: `localhost` means local, `db.staging.example.com` means staging, `sk_live_…` means production
 
+No comments in your file? Then the value decides on its own. envx reads the full value on your machine; only what it shows you or an AI agent is masked. A URL without an environment in it, like `api.example.com`, is not assumed to be production: envx asks.
+
 Then:
 
 - A variable with a single value goes into every environment.
-- A line it can't place is listed as **unsure**. You say where it goes; it is never guessed.
+- If the label and the value name different environments, such as `localhost` under `# production`, envx trusts neither and asks. (`NODE_ENV=production` is fine anywhere.)
+- A line it can't place is listed as **unsure**. You say where it goes.
+- An API key or password has no environment in it, so envx looks around it: is it right next to `staging` lines, or do its alternatives come in the same order as those of a URL? Then it *suggests* an environment. Suggestions are only used once you agree.
 - Commented-out variables nothing else uses are listed as **leftovers** and left out.
-- If an environment has no value for a variable, it is left out there and reported, rather than filled with, say, your local database.
+- If an environment has no value for a variable, it is left out there and reported, rather than filled with, say, your local database or test key.
 - Today's values never change. If they mix several environments, they're kept exactly as they are in an environment of their own.
 - The old text is kept as `<name>-original`.
 

@@ -59,14 +59,14 @@ The first time, Chrome and Edge ask whether the site may **access other apps and
 
 ## Using it
 
-- **Switch:** click the round button next to an environment. The lamp moves to it, and `.env` is rewritten.
-- **Look at or edit** an environment without switching: click its name. Edits to the one in use are written to `.env` immediately.
+- **Look at or edit** an environment: click its name. That doesn't switch to it. A dot marks the one in use; edits to that one are written to `.env` immediately.
+- **Switch:** open an environment and press **Switch to …**. `.env` is rewritten.
 - **Colors** mean the same everywhere: green for local, amber for staging, red for production, teal for test and preview. The project list shows at a glance if something still points at production.
 - **Variables:** values are masked; point at a row and click the eye to show one, or the eye above the table to show all.
 - **Raw:** edit the file as text. Comments and order are kept. Save with Ctrl/⌘ + S.
 - **Compare:** see which keys differ between two environments.
 - **Settings:** rename the project, change its target file (e.g. `.env.local`), or remove it.
-- **Split:** if your `.env` keeps other environments as commented-out lines, a banner offers to turn them into environments. You review the result and place unclear lines first.
+- **Split:** if your `.env` keeps other environments as commented-out lines, a banner offers to turn them into environments. You approve or reject envx's suggestions, one by one or all at once, and place unclear lines first.
 - **Secure environments:** click the lock in an environment's toolbar to mark it secure, for example `production`. Switching to it or changing it then asks for confirmation, in the app, the terminal and AI agents alike. Secure environments show a lock on their card and tab. Removing the mark asks first.
 - **Theme:** at the bottom of the sidebar, follow your system or pick light or dark. Your choice is remembered.
 

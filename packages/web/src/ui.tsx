@@ -131,25 +131,22 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' :
 // ── movement ────────────────────────────────────────────────────────────────
 
 /**
- * Lets markers inside a container glide to the element they mark. The child with `data-on` places
- * `.thumb`, the one with `data-live` places `.live`; CSS does the moving.
+ * Lets the `.thumb` inside a container glide to the child marked with `data-on`. This only measures;
+ * CSS does the moving.
  */
 export function useGlide<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
     const box = ref.current!;
     const place = () => {
-      for (const [mark, prefix] of [['data-on', '--'], ['data-live', '--live-']]) {
-        const el = box.querySelector<HTMLElement>(`[${mark}]`);
-        box.toggleAttribute(mark, el !== null);
-        if (!el) continue;
-        for (const [name, px] of [['x', el.offsetLeft], ['y', el.offsetTop], ['w', el.offsetWidth], ['h', el.offsetHeight]]) {
-          box.style.setProperty(`${prefix}${name}`, `${px}px`);
-        }
+      const el = box.querySelector<HTMLElement>('[data-on]');
+      if (!el) return;
+      for (const [name, px] of [['x', el.offsetLeft], ['y', el.offsetTop], ['w', el.offsetWidth], ['h', el.offsetHeight]]) {
+        box.style.setProperty(`--${name}`, `${px}px`);
       }
     };
     place();
-    // Markers appear in place the first time and only travel after that.
+    // The thumb appears in place the first time and only travels after that.
     const frame = requestAnimationFrame(() => box.setAttribute('data-ready', ''));
     const watch = new ResizeObserver(place);
     for (const el of [box, ...box.children]) watch.observe(el);

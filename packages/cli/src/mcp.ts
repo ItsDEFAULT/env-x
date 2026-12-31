@@ -56,7 +56,7 @@ const TOOLS = [
     annotations: ADDS,
     description:
       'Turn commented-out alternatives in one environment (e.g. "# DATABASE_URL=…" under "# staging") into separate environments. ' +
-      'Previews by default: "unsure" lines need the user to say which environment they belong to, "leftovers" are commented-out variables nothing uses. ' +
+      'Previews by default: "unsure" lines need the user to say which environment they belong to ("conflict" says why a label wasn\'t trusted; "suggested" is a guess from the lines around it, so confirm it with the user before passing it in assign), "leftovers" are commented-out variables nothing uses. ' +
       'With apply: true it creates the environments. The values in effect do not change and the old text is kept as "<name>-original".',
     inputSchema: {
       type: 'object',

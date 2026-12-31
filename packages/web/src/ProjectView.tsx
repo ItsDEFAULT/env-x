@@ -95,8 +95,6 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
     else toast('Access was not granted.', 'error');
   }
 
-  /** Where the lamp is, or is heading while a switch is on its way. */
-  const live = switching ?? active;
   const viewed = envs.find((e) => e.name === viewing);
   const activeSecure = envs.some((e) => e.name === active && e.secure);
   const splittable = plan !== null && (plan.envs.length > 1 || plan.unsure.length > 0);
@@ -174,31 +172,28 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
         </div>
       )}
 
-      <div className={`rail ${toneOf(live)}`} ref={rail} role="group" aria-label="Environments" aria-busy={switching !== null}>
+      <div className="rail" ref={rail} role="group" aria-label="Environments">
         <span className="thumb" />
         {envs.map((e) => (
-          <div key={e.name} className={`env ${toneOf(e.name)}`} data-on={e.name === viewing ? '' : undefined}>
-            <button
-              className="knob"
-              aria-pressed={e.name === active}
-              aria-label={e.name === active ? `${e.name} is in use` : `Switch to ${e.name}`}
-              title={e.name === active ? `${project.target} uses ${e.name}` : `Switch ${project.target} to ${e.name}`}
-              data-live={e.name === live ? '' : undefined}
-              disabled={needsAccess}
-              onClick={() => (e.name === active ? setViewing(e.name) : switchTo(e.name))}
-            />
-            <button className="env-name" aria-current={e.name === viewing || undefined} title={`Look at ${e.name}`} onClick={() => setViewing(e.name)}>
-              <span className="truncate">{e.name}</span>
-              {e.secure && (
-                <>
-                  <Icon name="lock" size={13} />
-                  <span className="sr-only">(secure)</span>
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            key={e.name}
+            className={`env-name ${toneOf(e.name)}`}
+            aria-current={e.name === viewing || undefined}
+            data-on={e.name === viewing ? '' : undefined}
+            title={e.name === active ? `${e.name}, in use` : e.name}
+            onClick={() => setViewing(e.name)}
+          >
+            {e.name === active && <span className="lamp" />}
+            <span className="truncate">{e.name}</span>
+            {e.name === active && <span className="sr-only">(in use)</span>}
+            {e.secure && (
+              <>
+                <Icon name="lock" size={13} />
+                <span className="sr-only">(secure)</span>
+              </>
+            )}
+          </button>
         ))}
-        <span className="live" />
         <button
           className="icon-btn"
           title="New environment"
@@ -229,7 +224,7 @@ export function ProjectView({ backend, mode, project, onChanged }: Props) {
           </p>
           {viewed.name !== active && (
             <button className="btn primary" disabled={needsAccess || switching !== null} onClick={() => switchTo(viewed.name)}>
-              {viewed.secure && <Icon name="lock" size={14} />} <span className="truncate">Switch to {viewed.name}</span>
+              {viewed.secure && <Icon name="lock" size={14} />} <span className="truncate">{switching === viewed.name ? 'Switching…' : `Switch to ${viewed.name}`}</span>
             </button>
           )}
         </div>

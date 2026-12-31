@@ -22,6 +22,12 @@ export interface SplitItem {
   active: boolean;
   /** Environment it goes to, or null when envx can't tell (or it is dropped). */
   env: string | null;
+  /** Why envx did not trust the line's label: its value points somewhere else. */
+  conflict?: string;
+  /** Where a line without any clue of its own, such as an API key, probably belongs. Applied only if assigned. */
+  suggested?: string;
+  /** What the suggestion is based on. */
+  because?: string;
 }
 
 export interface SplitEnv {
@@ -40,7 +46,7 @@ export interface SplitPlan {
   envs: SplitEnv[];
   /** Lines that set a key differently per environment, with where each goes. */
   assigned: SplitItem[];
-  /** Alternatives for a key that envx could not place; left out unless assigned. */
+  /** Lines envx could not place; left out unless assigned (one that is in effect stays in `current`). */
   unsure: SplitItem[];
   /** Commented-out variables nothing else refers to; left out unless assigned. */
   leftovers: SplitItem[];
@@ -58,6 +64,7 @@ const ALIASES: Record<string, string> = {
   dev: 'development', develop: 'development', development: 'development',
   staging: 'staging', stage: 'staging', stg: 'staging',
   prod: 'production', production: 'production', prd: 'production',
+  preprod: 'preprod', preproduction: 'preprod', nonprod: 'nonprod', nonproduction: 'nonprod',
   test: 'test', testing: 'test',
   qa: 'qa', uat: 'uat', preview: 'preview', sandbox: 'sandbox', demo: 'demo', beta: 'beta',
 };
@@ -74,9 +81,17 @@ function only(envs: Set<string>): string | null {
   return envs.size === 1 ? [...envs][0] : null;
 }
 
+/** Words of a text, with "pre-prod" and "non-prod" as one word: they are anything but production. */
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/(?<![a-z0-9])(non|pre)[-_. ](?=prod)/g, '$1')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
 /** The environment a comment names, if it is short enough to be a label rather than prose. */
 function envInComment(comment: string): string | null {
-  const words = comment.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const words = wordsOf(comment);
   if (words.length === 1 && words[0] === 'live') return 'production';
   if (words.length > 6) return null;
   return only(new Set(words.filter((w) => Object.hasOwn(ALIASES, w)).map((w) => ALIASES[w])));
@@ -86,9 +101,13 @@ function envInValue(value: string): string | null {
   const v = value.toLowerCase();
   if (/(^|[^a-z0-9])(localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal)([^a-z0-9]|$)/.test(v)) return 'local';
   if (/^[a-z]{2}_live_/.test(v)) return 'production';
-  // `.dev` and `.test` are also top-level domains, and `test` marks shared sandbox keys (sk_test_…).
-  const words = v.replace(/\.dev(?=[/:?#]|$)/g, '').split(/[^a-z0-9]+/);
-  return only(new Set(words.filter((w) => Object.hasOwn(ALIASES, w) && w !== 'test' && w !== 'testing').map((w) => ALIASES[w])));
+  // `.dev` is also a top-level domain. "test" and "sandbox" mark a provider's own test mode
+  // (sk_test_…, api.sandbox.paypal.com), which several environments share.
+  const words = wordsOf(v.replace(/\.dev(?=[/:?#]|$)/g, '')).map((w) => {
+    const name = w.replace(/\d+$/, ''); // dev2, stg01
+    return Object.hasOwn(ALIASES, name) ? ALIASES[name] : (/^staging|(staging|production)$/.exec(name)?.[0] ?? ''); // stagingapi
+  });
+  return only(new Set(words.filter((w) => w && w !== 'test' && w !== 'sandbox')));
 }
 
 interface Found extends SplitItem {
@@ -97,6 +116,16 @@ interface Found extends SplitItem {
   hint: string | null;
   /** The file itself names the environment, rather than envx inferring it from the value. */
   labeled: boolean;
+  /** Lines written directly under each other, which usually belong together. */
+  block: number;
+}
+
+/** What to tell the user when a line's label and value name different environments, if they do. */
+function conflictOf(label: string | null, value: string): string | undefined {
+  const found = envInValue(value);
+  // NODE_ENV=production is a mode, normal in any environment, not a sign of where the line belongs.
+  if (!label || !found || Object.hasOwn(ALIASES, value.toLowerCase()) || only(new Set([label, found]))) return undefined;
+  return `labelled ${label}, but the value looks like ${found}`;
 }
 
 const uncomment = (line: string) => line.replace(/^\s*#+\s?/, '');
@@ -111,6 +140,14 @@ function scan(text: string): { items: Found[]; headings: Set<number>; lines: str
   let heading: string | null = null;
   let headingActive: boolean | null = null; // whether the first line under it is commented out
   let owned = new Set<string>(); // keys the current heading already labelled
+  let block = 0;
+  let inBlock = new Set<string>();
+  let blockActive: boolean | null = null;
+  const newBlock = () => {
+    block++;
+    inBlock = new Set();
+    blockActive = null;
+  };
   const add = (key: string, value: string, active: boolean, start: number, raw: string[]) => {
     // "# staging" over commented-out lines says nothing about the active line that follows them.
     headingActive ??= active;
@@ -118,7 +155,12 @@ function scan(text: string): { items: Found[]; headings: Set<number>; lines: str
     const inline = /\s#\s*([^'"`]*)$/.exec(raw[raw.length - 1]);
     const label = (inline && envInComment(inline[1])) ?? (owned.has(key) ? null : heading);
     owned.add(key);
-    items.push({ line: start + 1, key, value, active, env: null, raw, hint: label ?? envInValue(value), labeled: label !== null });
+    // The same key again, or a switch between commented and active, starts the next environment.
+    if (inBlock.has(key) || (blockActive ?? active) !== active) newBlock();
+    inBlock.add(key);
+    blockActive = active;
+    const conflict = conflictOf(label, value);
+    items.push({ line: start + 1, key, value, active, env: null, raw, conflict, hint: conflict ? null : (label ?? envInValue(value)), labeled: label !== null, block });
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -128,26 +170,30 @@ function scan(text: string): { items: Found[]; headings: Set<number>; lines: str
       i = entry.end;
       continue;
     }
-    if (!/^\s*#/.test(lines[i])) continue;
+    if (!/^\s*#/.test(lines[i])) {
+      newBlock();
+      continue;
+    }
 
     let end = i;
     while (end + 1 < lines.length && /^\s*#/.test(lines[end + 1])) end++;
-    const block = lines.slice(i, end + 1).map(uncomment);
+    const comment = lines.slice(i, end + 1).map(uncomment);
     const commented = new Map(
-      parseEnv(block.join('\n'))
+      parseEnv(comment.join('\n'))
         // Prose such as "# foo=bar means…" also parses as an assignment.
-        .filter((e) => activeKeys.has(e.key) || (/^[A-Z][A-Z0-9_]*$/.test(e.key) && !(/\s/.test(e.value) && !/=\s*['"`]/.test(block[e.start]))))
+        .filter((e) => activeKeys.has(e.key) || (/^[A-Z][A-Z0-9_]*$/.test(e.key) && !(/\s/.test(e.value) && !/=\s*['"`]/.test(comment[e.start]))))
         .map((e) => [e.start, e]),
     );
-    for (let j = 0; j < block.length; j++) {
+    for (let j = 0; j < comment.length; j++) {
       const c = commented.get(j);
       if (c) {
-        add(c.key, c.value, false, i + j, block.slice(j, c.end + 1));
+        add(c.key, c.value, false, i + j, comment.slice(j, c.end + 1));
         j = c.end;
         continue;
       }
-      if (!/[a-z0-9]/i.test(block[j])) continue; // a rule such as "# -----"
-      const named = envInComment(block[j]);
+      newBlock();
+      if (!/[a-z0-9]/i.test(comment[j])) continue; // a rule such as "# -----"
+      const named = envInComment(comment[j]);
       if (named) headings.add(i + j);
       // Any other comment that opens a paragraph starts a new section.
       if (named || i + j === 0 || lines[i + j - 1].trim() === '') {
@@ -187,11 +233,15 @@ export function planSplit(text: string, source: string, existing: string[] = [],
     const name = items.find((i) => i.labeled && (i.hint === 'local' || i.hint === 'development'))?.hint ?? 'local';
     for (const i of items) if (i.hint === 'local' || i.hint === 'development') i.hint = name;
   }
-  for (const i of items) if (placed(i)) i.hint = assign[i.line] || null;
+  for (const i of items) {
+    if (!placed(i)) continue;
+    i.hint = assign[i.line] || null;
+    i.conflict = undefined;
+  }
 
   // One value per key and environment. Today's value goes first, then the user's choices.
   const unsure: Found[] = [];
-  const leftovers: Found[] = [];
+  let leftovers: Found[] = [];
   const choices = new Map<string, Map<string, Found>>();
   for (const [key, list] of byKey) {
     const current = currentOf(key);
@@ -199,7 +249,8 @@ export function planSplit(text: string, source: string, existing: string[] = [],
     const byEnv = new Map<string, Found>();
     const order = [...list].sort((a, b) => Number(b === current) - Number(a === current) || Number(placed(b)) - Number(placed(a)));
     for (const i of order) {
-      if (i.hint && !byEnv.has(i.hint)) byEnv.set(i.hint, i);
+      if (i.conflict) unsure.push(i);
+      else if (i.hint && !byEnv.has(i.hint)) byEnv.set(i.hint, i);
       else if (i.hint && byEnv.get(i.hint)!.value === i.value) continue;
       else if (i.hint && placed(i)) {
         throw new EnvxError('INVALID', `Line ${i.line} (${key}) can't go to "${i.hint}": line ${byEnv.get(i.hint)!.line} already sets it there.`);
@@ -232,6 +283,32 @@ export function planSplit(text: string, source: string, existing: string[] = [],
   const names = [...new Set([...choices.values()].flatMap((m) => [...m.keys()]))].filter((n) => !isCurrent(n)).sort(compareEnvNames);
   const fresh = names.filter((n) => !taken.has(canonicalEnv(n)));
 
+  // An API key names no environment, but what is around it often does. That is a guess, so it is only offered.
+  const suggest = (i: Found): void => {
+    const list = byKey.get(i.key)!;
+    const near = new Set(items.filter((o) => o.block === i.block && o.hint).map((o) => o.hint!));
+    const activeAt = (l: Found[]) => l.findIndex((o) => o.active);
+    // Keys with as many lines as this one, whose environments are all known: the same place, the same environment.
+    const alike = [...byKey.values()].filter(
+      (l) => l.length > 1 && l.length === list.length && activeAt(l) === activeAt(list) && new Set(l.map((o) => o.hint)).size === l.length && l.every((o) => o.hint),
+    );
+    const order = new Set(alike.map((l) => l[list.indexOf(i)].hint!));
+    const found = new Set([...(near.size === 1 ? near : []), ...(order.size === 1 ? order : [])]);
+    const [env] = found;
+    if (found.size !== 1 || isCurrent(env) || taken.has(canonicalEnv(env)) || choices.get(i.key)?.has(env)) return;
+    i.suggested = env;
+    i.because = near.size === 1 ? `next to ${env} lines` : `same order as ${alike[0][0].key}`;
+  };
+  const open = [...unsure, ...leftovers].filter((i) => !i.conflict);
+  open.forEach(suggest);
+  for (const i of open) {
+    // Two values of one key for one environment: no way to tell which.
+    const same = open.filter((o) => o.key === i.key && i.suggested && o.suggested === i.suggested);
+    if (same.length > 1) for (const o of same) delete o.suggested;
+  }
+  unsure.push(...leftovers.filter((i) => i.suggested));
+  leftovers = leftovers.filter((i) => !i.suggested);
+
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const build = (env: string): SplitEnv => {
     const missing: string[] = [];
@@ -239,10 +316,8 @@ export function planSplit(text: string, source: string, existing: string[] = [],
     for (const key of byKey.keys()) {
       const now = currentOf(key);
       const byEnv = choices.get(key);
-      let use: Found | undefined;
-      if (env === current) use = now;
-      else if (!byEnv) use = now;
-      else use = byEnv.get(env) ?? (now && !now.hint ? now : undefined);
+      // With alternatives in the file, today's value is one of them, not a value for every environment.
+      const use = env === current || !byEnv ? now : byEnv.get(env);
       if (use) emit.set((now ?? use).line - 1, use.raw);
       else if (now) missing.push(key);
     }
@@ -260,7 +335,11 @@ export function planSplit(text: string, source: string, existing: string[] = [],
     return { name: env, text: body, keys: Object.keys(toRecord(body)).length, missing };
   };
 
-  const item = ({ line, key, value, active }: Found, env: string | null): SplitItem => ({ line, key, value, active, env });
+  const item = ({ line, key, value, active, conflict, suggested, because }: Found, env: string | null): SplitItem => ({
+    line, key, value, active, env,
+    ...(conflict ? { conflict } : {}),
+    ...(suggested ? { suggested, because } : {}),
+  });
   const byLine = (a: SplitItem, b: SplitItem) => a.line - b.line;
   return {
     source,

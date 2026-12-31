@@ -19,7 +19,10 @@ Rules
    "split" field when envx found some (or run \`envx split -p <project> --json\`). It lists:
      envs       the environments it would create; "missing" are keys without a value there
      assigned   which line goes to which environment
-     unsure     alternatives envx can't place, by line number
+     unsure     lines envx can't place, by line number; "conflict" says when a line's label and
+                value disagree, "in_effect" that the app uses this line today,
+                "suggested" where it probably belongs. Suggestions are guesses (common for API
+                keys): show them to the user and pass them with --assign only once they agree
      leftovers  commented-out variables nothing uses
    Show the user this list. Ask where the unsure lines belong. Then apply it:
      envx split -p <project> --assign 12=production --assign 14-18=staging --yes --json

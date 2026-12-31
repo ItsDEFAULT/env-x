@@ -9,7 +9,7 @@
  *            it, so nothing rests on color alone.
  * Depth      Shadows are for things that float (dialogs, toasts). Everything else is separated by space
  *            and hairlines, not boxes.
- * Motion     Movement shows where something went: the live lamp and selection thumbs glide, saved rows
+ * Motion     Movement shows where something went: selection thumbs glide, saved rows
  *            light up. Nothing moves on its own, and all of it is off under prefers-reduced-motion.
  */
 
@@ -578,8 +578,7 @@ input[aria-invalid='true'] {
   flex: 1 1 260px;
 }
 
-/* The selector: one row of environments, a thumb on the one you are looking at, and one lamp that
-   travels to the one in use. */
+/* The selector: one row of environments, a thumb on the one you are looking at, a lamp on the one in use. */
 .rail {
   position: relative;
   display: flex;
@@ -594,68 +593,15 @@ input[aria-invalid='true'] {
 .rail > .thumb {
   border-radius: var(--radius);
 }
-.env {
-  display: flex;
-  align-items: stretch;
-  max-width: 100%;
-  min-width: 0;
-}
-.knob {
-  display: grid;
-  place-items: center;
-  flex: none;
-  position: relative;
-  width: 38px;
-  height: 42px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-}
-.knob::before {
-  content: '';
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 50%;
-  background: var(--surface);
-  transition: border-color var(--fast), box-shadow var(--fast);
-}
-.knob:hover:not(:disabled)::before {
-  border-color: var(--tone);
-  box-shadow: 0 0 0 4px color-mix(in oklch, var(--tone) 18%, transparent);
-}
-.knob[aria-pressed='true']::before {
-  border-color: var(--tone);
-}
-.live {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 10px;
-  height: 10px;
-  translate: calc(var(--live-x, 0px) + (var(--live-w, 0px) - 10px) / 2) calc(var(--live-y, 0px) + (var(--live-h, 0px) - 10px) / 2);
-  border-radius: 50%;
-  background: var(--tone);
-  pointer-events: none;
-  opacity: 0;
-}
-[data-live] > .live {
-  opacity: 1;
-}
-[data-ready] > .live {
-  transition: translate 460ms var(--spring), background 460ms, opacity var(--fast);
-}
-.rail[aria-busy='true'] > .live {
-  animation: breathe 700ms ease-in-out infinite alternate;
-}
 .env-name {
   position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
-  padding: 0 16px 0 2px;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 0 16px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -952,19 +898,27 @@ tr.flash td {
 .split-envs tr:first-child td {
   border-top: 0;
 }
+.split .reveal {
+  justify-self: end;
+}
 .split-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 .split-open .line {
+  word-break: normal;
   font-weight: 400;
+}
+.split-open .decide {
+  display: flex;
+  gap: 6px;
 }
 .split-open td {
   padding: 8px 10px 8px 0;
 }
 .split-open td:last-child {
-  width: 160px;
+  width: 172px;
   padding-right: 0;
 }
 
@@ -1111,11 +1065,6 @@ tr.flash td {
     background: color-mix(in oklab, var(--accent) 24%, transparent);
   }
 }
-@keyframes breathe {
-  to {
-    opacity: 0.35;
-  }
-}
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 260ms;
@@ -1198,11 +1147,8 @@ tr.flash td {
   .main {
     padding-top: 20px;
   }
-  .knob {
-    width: 34px;
-  }
   .env-name {
-    padding-right: 9px;
+    padding: 0 11px;
     gap: 5px;
   }
   .rail > .icon-btn {

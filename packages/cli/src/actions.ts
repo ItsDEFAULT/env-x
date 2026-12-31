@@ -19,7 +19,7 @@ export async function warningsFor(project: Project, shadowedBy: Shadow[]): Promi
 }
 
 export function describePlan(plan: SplitPlan) {
-  const masked = (items: SplitItem[]) => items.map((i) => ({ line: i.line, key: i.key, value: maskValue(i.value), ...(i.env ? { env: i.env } : {}) }));
+  const masked = (items: SplitItem[]) => items.map((i) => ({ line: i.line, key: i.key, value: maskValue(i.value), ...(i.env ? { env: i.env } : {}), ...(i.conflict ? { conflict: i.conflict } : {}), ...(i.suggested ? { suggested: i.suggested, because: i.because } : {}), ...(i.active ? { in_effect: true } : {}) }));
   return {
     source: plan.source,
     keeps_current_values: plan.current,

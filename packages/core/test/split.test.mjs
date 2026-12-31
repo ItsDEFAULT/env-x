@@ -54,15 +54,15 @@ LOG=debug
   assert.equal(envs.staging.DB, 'postgres://x.internal/a');
   assert.equal(envs.production.DB, 'postgres://prod-db.internal/a');
   assert.equal(envs.production.NODE_ENV, 'production');
-  assert.deepEqual(plan.envs.find((e) => e.name === 'staging').missing, ['NODE_ENV'], 'never fills staging with a local value');
+  assert.deepEqual(plan.envs.find((e) => e.name === 'staging').missing, ['NODE_ENV', 'LOG'], 'never fills staging with a local value');
   assert.deepEqual(plan.unsure.map((i) => [i.line, i.key]), [[7, 'LOG']]);
-  assert.equal(envs.production.LOG, 'debug', 'an unlabelled value is shared, as it is today');
+  assert.equal(envs.production.LOG, undefined, 'today\'s value is not passed off as the production one');
 });
 
 test('a heading over commented-out lines does not claim the active lines after them', () => {
   const plan = planSplit('# local\nDB=localhost\n# staging\n# DB=stg\nLOG=debug\n# LOG=info\n', 'default');
   assert.equal(plan.mixed, false);
-  assert.deepEqual(envsOf(plan), { local: { DB: 'localhost', LOG: 'debug' }, staging: { DB: 'stg', LOG: 'debug' } });
+  assert.deepEqual(envsOf(plan), { local: { DB: 'localhost', LOG: 'debug' }, staging: { DB: 'stg' } });
   assert.deepEqual(plan.unsure.map((i) => i.line), [6]);
 });
 
@@ -95,6 +95,41 @@ DB=postgres://stg/a
     local: { API: 'http://localhost:1', DB: 'postgres://localhost/a' },
     staging: { API: 'https://staging.example.com', DB: 'postgres://stg/a' },
   });
+});
+
+test('a label and a value that disagree are both left to the user', () => {
+  const active = planSplit('# production\nDB=postgres://localhost/a\n# DB=postgres://prod-db/a\n', 'default');
+  assert.deepEqual(envsOf(active), { default: { DB: 'postgres://localhost/a' }, production: { DB: 'postgres://prod-db/a' } });
+  assert.deepEqual(active.unsure.map((i) => [i.line, i.active, i.conflict]), [[2, true, 'labelled production, but the value looks like local']]);
+  const commented = planSplit('DB=postgres://localhost/a\n# staging\n# DB=postgres://prod-db/a\n', 'default');
+  assert.deepEqual(commented.unsure.map((i) => i.line), [3]);
+  assert.equal(commented.envs.length, 1);
+  const placed = planSplit('DB=postgres://localhost/a\n# staging\n# DB=postgres://prod-db/a\n', 'default', [], { 3: 'staging' });
+  assert.equal(envsOf(placed).staging.DB, 'postgres://prod-db/a');
+  assert.deepEqual(placed.unsure, []);
+  assert.deepEqual(planSplit('NODE_ENV=development\n# staging\n# NODE_ENV=production\n', 'default').unsure, [], 'a mode is no contradiction');
+});
+
+test('environments in URLs, without any comments', () => {
+  const env = (value) => planSplit(`A=x\n# A=${value}\n`, 'default').assigned.find((i) => i.line === 2)?.env ?? null;
+  for (const [url, expected] of Object.entries({
+    'https://api.staging.shop.io': 'staging', 'https://stagingapi.shop.io': 'staging', 'https://stg01.shop.io': 'staging',
+    'https://shop-api-prod.azurewebsites.net': 'production', 'postgres://u:p@shop_production.db.io/x': 'production',
+    'https://dev2.shop.io': 'local', 'https://uat.shop.io': 'uat',
+    'https://pre-prod.shop.io': 'preprod', 'https://preprod.shop.io': 'preprod', 'https://non-prod.shop.io': 'nonprod',
+    'https://api.shop.io': null, 'https://products.shop.io': null, 'https://shop.dev': null, 'https://api.sandbox.paypal.com': null,
+  })) assert.equal(env(url), expected, url);
+});
+
+test('keys without a clue get a suggestion from their surroundings, never a place', () => {
+  const near = planSplit('URL=https://dev.x.io\nKEY=aaa\n\n# URL=https://staging.x.io\n# KEY=bbb\n# ONLY=zzz\n# URL=https://prod.x.io\n# KEY=ccc\n', 'default');
+  assert.deepEqual(near.unsure.map((i) => [i.line, i.suggested]), [[5, 'staging'], [6, 'staging'], [8, 'production']]);
+  assert.deepEqual(envsOf(near).production, { URL: 'https://prod.x.io' }, 'nothing is placed before the user agrees');
+  assert.deepEqual(near.envs.find((e) => e.name === 'production').missing, ['KEY']);
+
+  const order = planSplit('URL=https://dev.x.io\n# URL=https://staging.x.io\n# URL=https://prod.x.io\n\nKEY=aaa\n# KEY=bbb\n# KEY=ccc\n\nTWO=1\n# TWO=2\n', 'default');
+  assert.deepEqual(order.unsure.map((i) => [i.line, i.suggested, i.because]), [[6, 'staging', 'same order as URL'], [7, 'production', 'same order as URL'], [10, undefined, undefined]]);
+  assert.deepEqual(planSplit('KEY=aaa\n# KEY=bbb\n', 'default').unsure.map((i) => i.suggested), [undefined]);
 });
 
 test('prose, tidy files, multiline values and existing environments', () => {

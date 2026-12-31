@@ -48,23 +48,45 @@ export function SplitModal(props: {
 
   const show = (v: string) => (v === '' ? '(empty)' : reveal ? v : maskValue(v));
   // Lines keep their row while the user types, wherever the plan puts them next.
-  const open = [...initial.unsure, ...initial.leftovers];
+  const suggested = initial.unsure.filter((i) => i.suggested);
+  const open = [...initial.unsure.filter((i) => !i.suggested), ...initial.leftovers];
+  const pending = suggested.filter((i) => assign[i.line] === undefined);
+  /** Rejecting leaves a line out, unless the user then types where it does belong. */
+  const decide = (items: SplitItem[], approve: boolean) =>
+    setAssign((a) => ({ ...a, ...Object.fromEntries(items.map((i) => [i.line, approve ? i.suggested! : ''])) }));
   const row = (i: SplitItem) => (
     <tr key={i.line}>
       <td className="key">
         <span className="mono">{i.key}</span>
         <div className="muted small line">line {i.line}</div>
+        {i.conflict && <div className="warn-text small line">{i.conflict}</div>}
+        {i.suggested && (
+          <div className="small line">
+            Probably <strong>{i.suggested}</strong>, {i.because}
+          </div>
+        )}
       </td>
       <td className="value mono">{show(i.value)}</td>
       <td>
-        <input
-          list="split-envs"
-          placeholder="Leave out"
-          aria-label={`Environment for ${i.key} on line ${i.line}`}
-          value={assign[i.line] ?? ''}
-          onChange={(e) => setAssign((a) => ({ ...a, [i.line]: e.target.value.trim() }))}
-          spellCheck={false}
-        />
+        {i.suggested && assign[i.line] === undefined ? (
+          <div className="decide">
+            <button className="btn small" aria-label={`Approve ${i.suggested} for ${i.key} on line ${i.line}`} onClick={() => decide([i], true)}>
+              Approve
+            </button>
+            <button className="btn small ghost" aria-label={`Reject ${i.suggested} for ${i.key} on line ${i.line}`} onClick={() => decide([i], false)}>
+              Reject
+            </button>
+          </div>
+        ) : (
+          <input
+            list="split-envs"
+            placeholder={i.active ? 'Keep as it is' : 'Leave out'}
+            aria-label={`Environment for ${i.key} on line ${i.line}`}
+            value={assign[i.line] ?? ''}
+            onChange={(e) => setAssign((a) => ({ ...a, [i.line]: e.target.value.trim() }))}
+            spellCheck={false}
+          />
+        )}
       </td>
     </tr>
   );
@@ -76,10 +98,11 @@ export function SplitModal(props: {
       wide
       footer={
         <>
+          {pending.length > 0 && <span className="muted small grow">{plural(pending.length, 'suggestion')} left to approve or reject</span>}
           <button className="btn ghost" onClick={props.onClose}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || Boolean(error) || plan.envs.length < 2} onClick={apply}>
+          <button className="btn primary" disabled={busy || Boolean(error) || pending.length > 0 || plan.envs.length < 2} onClick={apply}>
             {props.secure && <Icon name="lock" size={14} />} Create {plan.envs.length > 1 ? `${plan.envs.length} environments` : 'environments'}
           </button>
         </>
@@ -113,27 +136,50 @@ export function SplitModal(props: {
         </table>
         {plan.mixed && <p className="warn-text">Today's values mix several environments, so {plan.current} keeps them exactly as they are.</p>}
         {plan.existing.length > 0 && <p className="warn-text">Not touched, because they already exist: {plan.existing.join(', ')}</p>}
-        {open.length > 0 && (
+        {(suggested.length > 0 || open.length > 0) && (
+          <button className="btn ghost small reveal" onClick={() => setReveal((r) => !r)}>
+            <Icon name={reveal ? 'eyeOff' : 'eye'} size={14} /> {reveal ? 'Hide values' : 'Show values'}
+          </button>
+        )}
+        {suggested.length > 0 && (
           <>
             <div className="split-head">
-              <h3>Where do these belong?</h3>
-              <button className="btn ghost small" onClick={() => setReveal((r) => !r)}>
-                <Icon name={reveal ? 'eyeOff' : 'eye'} size={14} /> {reveal ? 'Hide values' : 'Show values'}
-              </button>
+              <h3>Are these right?</h3>
+              {pending.length > 1 && (
+                <div className="row">
+                  <button className="btn small" onClick={() => decide(pending, true)}>
+                    Approve all
+                  </button>
+                  <button className="btn small ghost" onClick={() => decide(pending, false)}>
+                    Reject all
+                  </button>
+                </div>
+              )}
             </div>
+            <p className="muted small">These name no environment themselves, so envx went by the lines around them.</p>
+            <div className="table-wrap">
+              <table className="split-open">
+                <tbody>{suggested.map(row)}</tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {open.length > 0 && (
+          <>
+            <h3>Where do these belong?</h3>
             <p className="muted small">envx couldn't tell. Type an environment, or leave the line out.</p>
             <div className="table-wrap">
               <table className="split-open">
                 <tbody>{open.map(row)}</tbody>
               </table>
             </div>
-            <datalist id="split-envs">
-              {plan.envs.slice(1).map((e) => (
-                <option key={e.name} value={e.name} />
-              ))}
-            </datalist>
           </>
         )}
+        <datalist id="split-envs">
+          {plan.envs.slice(1).map((e) => (
+            <option key={e.name} value={e.name} />
+          ))}
+        </datalist>
         {error && <p className="error-text">{error}</p>}
       </div>
     </Modal>

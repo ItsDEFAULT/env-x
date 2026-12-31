@@ -245,7 +245,7 @@ async function confirmSecure(args: Args, project: Project, env: string, action: 
 const warn = (text: string) => c.yellow(`  ! ${text}`);
 
 function planLines(plan: SplitPlan): string[] {
-  const at = (i: SplitItem) => `    line ${String(i.line).padEnd(4)} ${c.cyan(i.key)}=${c.dim(maskValue(i.value))}`;
+  const at = (i: SplitItem) => `    line ${String(i.line).padEnd(4)} ${c.cyan(i.key)}=${c.dim(maskValue(i.value))}${i.conflict ? c.yellow(`  ${i.conflict}`) : ''}${i.suggested ? `  probably ${c.cyan(i.suggested)} ${c.dim(`(${i.because})`)}` : ''}`;
   const width = Math.max(...plan.envs.map((e) => e.name.length));
   const lines = plan.envs.map((e) => {
     const own = plan.assigned.filter((i) => i.env === e.name).map((i) => i.key);
@@ -273,8 +273,20 @@ async function split(vault: Vault, project: Project, env: string, args: Args): P
     if (!interactive()) {
       return print(c.dim('  Apply it with `envx split --yes`; place lines with --assign <line>=<env>.'), { applied: false, split: describePlan(plan) });
     }
+    const suggested = plan.unsure.filter((i) => i.suggested);
+    const bulk = suggested.length > 1 ? (await ask(`${c.yellow('?')} ${suggested.length} suggestions: approve [a]ll, [r]eject all, or Enter to go one by one? `)).trim() : '';
+    if (/^(a|r)/i.test(bulk)) {
+      const approve = /^a/i.test(bulk);
+      assign = { ...assign, ...Object.fromEntries(suggested.map((i) => [i.line, approve ? i.suggested! : ''])) };
+    }
     for (const i of plan.unsure) {
-      const to = (await ask(`${c.yellow('?')} Line ${i.line}, ${i.key}=${maskValue(i.value)}: which environment? (Enter to leave it out) `)).trim();
+      if (Object.hasOwn(assign, i.line)) continue;
+      if (i.suggested) {
+        const answer = (await ask(`${c.yellow('?')} Line ${i.line}, ${i.key}=${maskValue(i.value)}: probably ${c.cyan(i.suggested)}. Approve? [y/N, or another environment] `)).trim();
+        assign = { ...assign, [i.line]: /^y(es)?$/i.test(answer) ? i.suggested : /^(no?)?$/i.test(answer) ? '' : answer };
+        continue;
+      }
+      const to = (await ask(`${c.yellow('?')} Line ${i.line}, ${i.key}=${maskValue(i.value)}: which environment? (Enter to ${i.active ? 'keep it where it is' : 'leave it out'}) `)).trim();
       assign = { ...assign, [i.line]: to };
     }
     if (plan.unsure.length) {
